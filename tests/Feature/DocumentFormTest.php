@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DeliveryDocument;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,8 +19,10 @@ class DocumentFormTest extends TestCase
 
     public function test_form_saves_structured_items_and_renders_all_three_templates(): void
     {
+        Carbon::setTestNow('2026-11-24 14:35:00');
         $u = User::factory()->create(['role' => 'PPC']);
         $this->actingAs($u)->get('/documents/create')->assertOk()
+            ->assertSee('value="2026-11-24T14:35"', false)
             ->assertSee('Panduan singkat')->assertSee('Data perjalanan')->assertSee('Simpan sebagai draf')->assertSee('Simpan &amp; kirim untuk persetujuan', false)
             ->assertSee('SURAT MUAT BARANG')->assertSee('data-goods-rows', false)
             ->assertSee('Tempel dari Excel')->assertSee('data-goods-paste', false)
@@ -73,7 +76,16 @@ class DocumentFormTest extends TestCase
         $this->assertSame(6, strlen($d->ppcCode()));
         $this->assertNull($d->securityCode());
         $this->get(route('documents.print', [$d, 'template' => 'delivery']))->assertOk()
-            ->assertSee('MKM/JKT/0001/X/2026')->assertSee('TIMBANG 1 (TRUCK KOSONG)');
+            ->assertSee('MKM/JKT/0001/X/2026')->assertSee('KODE')->assertSee('JUMLAH')->assertSee('PALLET')->assertSee('TIANG')->assertSee('CATATAN')
+            ->assertSee('TIMBANG 1 (TRUCK KOSONG)')->assertSee('120,00 KG')->assertSee('TIMBANG 2 (TRUCK ISI)')
+            ->assertSee('BELUM DIISI PPC')->assertDontSee('<th>TIMBANG 1', false);
+        $this->get(route('documents.print', [$d, 'template' => 'smb']))->assertOk()
+            ->assertSee('KODE')->assertSee('JUMLAH')->assertSee('PALLET')->assertSee('TIANG')->assertSee('CATATAN')
+            ->assertSee('TIMBANG 1 (TRUCK KOSONG)')->assertSee('TIMBANG 2 (TRUCK ISI)')
+            ->assertDontSee('<th>TIMBANG 1', false);
+        $this->get(route('documents.print', [$d, 'template' => 'release']))->assertOk()
+            ->assertSee('TIMBANG 1 (TRUCK KOSONG)')->assertSee('120,00 KG')
+            ->assertSee('TIMBANG 2 (TRUCK ISI)')->assertSee('BELUM DIISI PPC');
 
         $legacy = DeliveryDocument::create([
             'type' => 'DISPOSAL', 'number' => 'SPB-LEGACY', 'status' => 'DRAFT', 'created_by' => $u->id,
@@ -84,6 +96,9 @@ class DocumentFormTest extends TestCase
         $this->get(route('documents.edit', $legacy))->assertOk()
             ->assertSee('SURAT PENGELUARAN BARANG')->assertSee('Goods Release - Disposal')
             ->assertSee('Timbang 1 (Truck Kosong)')->assertSee('DRAFT ONLY')->assertSee('WF-00123');
+        $this->get(route('documents.show', $d))->assertOk()
+            ->assertSee('Timbang 1')->assertSee('120,00 kg')->assertSee('Timbang 2')
+            ->assertSee('Belum diisi PPC')->assertSee('Selisih')->assertSee('Belum tersedia');
         $this->post('/documents', ['type' => 'SCRAP', 'document_date' => '2026-10-16', 'company' => 'Buyer', 'goods_description' => 'Goods'])
             ->assertSessionHasErrors(['vehicle', 'plate_number', 'destination']);
     }

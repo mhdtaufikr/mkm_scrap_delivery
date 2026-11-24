@@ -38,6 +38,7 @@ Route::middleware(['auth', 'account.ready'])->group(function () {
     Route::post('/documents/{document}/transition', [DocumentController::class, 'transition'])->name('documents.transition');
     Route::get('/documents/{document}/evidence', [DocumentController::class, 'evidence'])->name('documents.evidence');
     Route::get('/documents/{document}/events/{event}/evidence', [DocumentController::class, 'eventEvidence'])->name('documents.event-evidence');
+    Route::get('/documents/{document}/security-photo/{photo?}', [DocumentController::class, 'securityPhoto'])->whereNumber('photo')->name('documents.security-photo');
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
     Route::patch('/users/{user}', [UserController::class, 'update'])->name('users.update');
@@ -64,6 +65,7 @@ Route::prefix('security')->name('security.')->group(function () {
     Route::post('/lookup', [SecurityController::class, 'lookup'])->middleware('throttle:20,1,security-lookup:')->name('lookup');
     Route::get('/documents/{document}', [SecurityController::class, 'show'])->name('show');
     Route::get('/documents/{document}/evidence', [SecurityController::class, 'evidence'])->name('evidence');
+    Route::get('/documents/{document}/security-photo/{photo?}', [SecurityController::class, 'photo'])->whereNumber('photo')->name('photo');
     Route::post('/documents/{document}/approve', [SecurityController::class, 'approve'])->middleware('throttle:30,1,security-approve:')->name('approve');
 });
 

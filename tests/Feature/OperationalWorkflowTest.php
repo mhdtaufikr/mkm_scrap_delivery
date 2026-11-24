@@ -8,7 +8,9 @@ use App\Notifications\WorkflowUpdateMail;
 use App\Services\DocumentWorkflow;
 use Database\Seeders\OperationalSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class OperationalWorkflowTest extends TestCase
@@ -37,6 +39,9 @@ class OperationalWorkflowTest extends TestCase
         $this->post(route('documents.store'), [...$payload, 'submission_intent' => 'submit'])->assertRedirect();
         $submitted = DeliveryDocument::latest('id')->firstOrFail();
         $this->assertSame('SALES_APPROVAL', $submitted->status);
+        $this->get(route('documents.show', $submitted))->assertOk()
+            ->assertSee('SURAT MUAT BARANG')->assertSee('Approval Route')
+            ->assertSee('Sedang menunggu: Fisty Savira');
         $this->assertDatabaseHas('document_events', [
             'delivery_document_id' => $submitted->id, 'action' => 'submit',
             'from_status' => 'DRAFT', 'to_status' => 'SALES_APPROVAL',
@@ -45,6 +50,7 @@ class OperationalWorkflowTest extends TestCase
 
     public function test_named_accounts_and_complete_operational_flow_are_ready(): void
     {
+        Storage::fake('local');
         config(['workflow.initial_password' => 'Temporary#2026']);
         $this->seed(OperationalSetupSeeder::class);
 
@@ -83,7 +89,8 @@ class OperationalWorkflowTest extends TestCase
         $this->assertSame('DRIVER_HANDOVER', $document->fresh()->status);
 
         $this->get(route('security.show', $document))->assertOk()
-            ->assertSee('Informasi driver')->assertSee('Nama driver')->assertSee('Konfirmasi nama driver')
+            ->assertSee('SURAT MUAT BARANG')->assertSee('Barang yang dimuat')->assertSee('Nama driver')->assertSee('Konfirmasi nama driver')
+            ->assertSee('Foto pemeriksaan')->assertSee('Tambah foto')->assertSee('data-security-photo-manager', false)->assertSee('Approval Route')
             ->assertDontSee('Tanda tangan pengemudi')->assertDontSee('data:image/svg+xml;base64,', false);
         $this->get('/driver-signature/obsolete-token')->assertNotFound();
         $document->refresh();
@@ -91,6 +98,10 @@ class OperationalWorkflowTest extends TestCase
         $this->post(route('security.approve', $document), [
             'inspection_version' => $document->inspectionVersion(), 'security_name' => 'Security Actual', 'driver_name' => 'Driver Actual',
             'goods_checked' => 1, 'vehicle_checked' => 1, 'documents_checked' => 1,
+            'security_photos' => [
+                UploadedFile::fake()->image('security-check-1.jpg', 640, 480),
+                UploadedFile::fake()->image('security-check-2.jpg', 640, 480),
+            ],
         ])->assertRedirect(route('security.show', $document));
         $this->assertSame('COMPLETED', $document->fresh()->status);
         $this->assertDatabaseHas('document_events', ['delivery_document_id' => $document->id, 'security_officer_name' => 'Security Actual', 'to_status' => 'COMPLETED']);
@@ -99,6 +110,12 @@ class OperationalWorkflowTest extends TestCase
         $this->assertSame('Driver Actual', $document->fresh()->receiver_name);
         $this->assertNull($document->fresh()->driver_signed_at);
         $this->assertNotNull($document->fresh()->sealed_at);
+        $this->assertCount(2, $document->fresh()->securityPhotos());
+        foreach ($document->fresh()->securityPhotos() as $index => $path) {
+            Storage::disk('local')->assertExists($path);
+            $this->get(route('security.photo', [$document, 'photo' => $index]))->assertOk();
+            $this->actingAs($owner)->get(route('documents.security-photo', [$document, 'photo' => $index]))->assertOk();
+        }
         $document->refresh()->load('events.user');
         $this->assertSame('Fisty Savira', $document->printedApproval('PROC_DH')->user->name);
         $this->assertSame('Agus F', $document->printedApproval('HRD')->user->name);

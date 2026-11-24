@@ -218,4 +218,47 @@ document.querySelectorAll('[data-goods-form]').forEach((form) => {
     syncType();
 });
 
+document.querySelectorAll('[data-security-photo-manager]').forEach((manager) => {
+    const list = manager.querySelector('[data-security-photo-list]');
+    const template = manager.querySelector('[data-security-photo-template]');
+    const add = manager.querySelector('[data-add-security-photo]');
+    const count = manager.querySelector('[data-security-photo-count]');
+    const sync = () => {
+        const rows = [...list.querySelectorAll('[data-security-photo-row]')];
+        rows.forEach((row, index) => row.querySelector('[data-security-photo-number]').textContent = index + 1);
+        const selected = rows.filter((row) => row.querySelector('[data-security-photo-input]').files.length).length;
+        count.textContent = `${selected}/10 foto`;
+        add.disabled = rows.length >= 10;
+    };
+    add.addEventListener('click', () => {
+        if (list.children.length >= 10) return;
+        list.insertAdjacentHTML('beforeend', template.innerHTML);
+        sync();
+        list.lastElementChild.querySelector('[data-security-photo-input]').click();
+    });
+    list.addEventListener('change', (event) => {
+        const input = event.target.closest('[data-security-photo-input]');
+        if (!input) return;
+        const preview = input.closest('[data-security-photo-row]').querySelector('[data-security-photo-preview]');
+        if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+        const file = input.files[0];
+        preview.hidden = !file;
+        if (file) {
+            preview.dataset.objectUrl = URL.createObjectURL(file);
+            preview.src = preview.dataset.objectUrl;
+        }
+        sync();
+    });
+    list.addEventListener('click', (event) => {
+        const remove = event.target.closest('[data-remove-security-photo]');
+        if (!remove) return;
+        const row = remove.closest('[data-security-photo-row]');
+        const preview = row.querySelector('[data-security-photo-preview]');
+        if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+        row.remove();
+        sync();
+    });
+    sync();
+});
+
 import './pwa';

@@ -57,7 +57,9 @@ class PpcGateTest extends TestCase
         $this->post(route('ppc.lookup'), ['ppc_code' => 'WRONG1'])->assertSessionHasErrors('ppc_code');
         $this->post(route('ppc.lookup'), ['ppc_code' => strtolower($code)])->assertRedirect(route('ppc.show', $document));
         $this->get(route('ppc.show', $document))->assertOk()
-            ->assertSee($document->number)->assertSee('100 kg')->assertSee('Timbang 2 (Truck Isi) *')->assertSee('Simpan &amp; kirim ke Procurement', false);
+            ->assertSee($document->number)->assertSee('SURAT MUAT BARANG')->assertSee('Buyer Disposal')
+            ->assertSee('Barang yang dimuat')->assertSee('Material Disposal')->assertSee('100,00 kg')
+            ->assertSee('Timbang 2 (Truck Isi) *')->assertSee('Simpan &amp; kirim ke Procurement', false);
 
         $this->post(route('ppc.weigh', $document), [
             'inspection_version' => $document->inspectionVersion(), 'gross_weight' => 99,

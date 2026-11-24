@@ -15,7 +15,7 @@ class DeliveryDocument extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'form_details' => 'array', 'document_date' => 'date', 'departure_at' => 'datetime', 'completed_at' => 'datetime', 'approval_snapshot' => 'array', 'pending_user_ids' => 'array', 'pending_owner_only' => 'boolean', 'security_code_issued_at' => 'datetime', 'security_code_used_at' => 'datetime', 'ppc_code_issued_at' => 'datetime', 'ppc_code_used_at' => 'datetime', 'driver_signed_at' => 'datetime', 'sealed_at' => 'datetime'];
+        return ['items' => 'array', 'form_details' => 'array', 'document_date' => 'date', 'departure_at' => 'datetime', 'completed_at' => 'datetime', 'approval_snapshot' => 'array', 'pending_user_ids' => 'array', 'pending_owner_only' => 'boolean', 'security_photo_paths' => 'array', 'security_code_issued_at' => 'datetime', 'security_code_used_at' => 'datetime', 'ppc_code_issued_at' => 'datetime', 'ppc_code_used_at' => 'datetime', 'driver_signed_at' => 'datetime', 'sealed_at' => 'datetime'];
     }
 
     public const STATUSES = [
@@ -119,6 +119,58 @@ class DeliveryDocument extends Model
     public function inspectionVersion(): string
     {
         return hash('sha256', $this->id.'|'.$this->getRawOriginal('updated_at').'|'.$this->events()->max('id'));
+    }
+
+    public function securityPhotos(): array
+    {
+        return collect($this->security_photo_paths ?? [])
+            ->prepend($this->security_photo_path)
+            ->filter(fn ($path) => is_string($path) && $path !== '')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function approvalRoute(): array
+    {
+        $definition = app(ApprovalConfiguration::class)->definition($this);
+        if (! $definition || empty($definition['steps'])) {
+            return [];
+        }
+
+        $steps = collect($definition['steps'])->sortBy('position')->values();
+        $userIds = $steps->where('actor_mode', 'users')->flatMap(fn ($step) => $step['user_ids'] ?? [])->unique()->values();
+        $users = User::whereIn('id', $userIds)->pluck('name', 'id');
+        $roles = Role::whereIn('code', $steps->where('actor_mode', 'role')->pluck('role_code')->filter()->unique())->pluck('name', 'code');
+        $lastReturnId = $this->events->where('action', 'return')->last()?->id ?? 0;
+        $events = $this->events->where('id', '>', $lastReturnId);
+
+        $route = $steps->map(function (array $step) use ($events, $users, $roles, $definition) {
+            $event = $events->where('from_status', $step['code'])
+                ->whereIn('action', ['next', 'approve', 'delegate', 'handover', 'release'])
+                ->last();
+            $assignees = match ($step['actor_mode'] ?? null) {
+                'users' => collect($step['user_ids'] ?? [])->map(fn ($id) => $users[$id] ?? null)->filter()->values()->all(),
+                'role' => [$roles[$step['role_code']] ?? ($step['role_code'] ?? 'Approver')],
+                'owner' => [$this->creator?->name ?? 'Pembuat dokumen'],
+                default => [],
+            };
+
+            return [
+                'code' => $step['code'],
+                'name' => __($step['name']),
+                'assignees' => $assignees,
+                'event' => $event,
+                'state' => $event ? 'completed' : ($this->status === $step['code'] ? 'current' : ($this->status === 'DRAFT' && $step['code'] === ($definition['start_code'] ?? null) ? 'next' : 'upcoming')),
+                'actor' => $event ? ($event->actual_actor_name ?: $event->security_officer_name ?: $event->user?->name) : null,
+            ];
+        })->all();
+
+        if (($current = collect($route)->search(fn ($step) => $step['state'] === 'current')) !== false && isset($route[$current + 1]) && $route[$current + 1]['state'] === 'upcoming') {
+            $route[$current + 1]['state'] = 'next';
+        }
+
+        return $route;
     }
 
     /** Only approvals from the current submission cycle belong on the printed form. */

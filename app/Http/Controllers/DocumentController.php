@@ -59,7 +59,11 @@ class DocumentController extends Controller
     {
         abort_unless($request->user()->hasPermission('documents.create'), 403);
 
-        return view('documents.form', ['document' => new DeliveryDocument(['type' => 'SCRAP', 'document_date' => today()])]);
+        return view('documents.form', ['document' => new DeliveryDocument([
+            'type' => 'SCRAP',
+            'document_date' => today(),
+            'departure_at' => now(),
+        ])]);
     }
 
     private function validated(Request $request, ?DeliveryDocument $document = null): array
@@ -178,6 +182,14 @@ class DocumentController extends Controller
     public function show(DeliveryDocument $document)
     {
         return view('documents.show', ['document' => $document->load('creator', 'events.user')]);
+    }
+
+    public function securityPhoto(DeliveryDocument $document, int $photo = 0)
+    {
+        $path = $document->securityPhotos()[$photo] ?? null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path);
     }
 
     public function edit(Request $request, DeliveryDocument $document)

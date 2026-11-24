@@ -108,6 +108,15 @@ class SecurityController extends Controller
         return Storage::disk('local')->download($document->handover_path, $document->number.'-handover.'.pathinfo($document->handover_path, PATHINFO_EXTENSION));
     }
 
+    public function photo(Request $request, DeliveryDocument $document, int $photo = 0)
+    {
+        $this->authorizeDocument($request, $document);
+        $path = $document->securityPhotos()[$photo] ?? null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path);
+    }
+
     public function approve(Request $request, DeliveryDocument $document, DocumentWorkflow $workflow)
     {
         $this->authorizeDocument($request, $document);
@@ -116,20 +125,36 @@ class SecurityController extends Controller
             'driver_name' => 'required|string|min:3|max:150',
             'goods_checked' => 'required|accepted', 'vehicle_checked' => 'required|accepted',
             'documents_checked' => 'required|accepted', 'notes' => 'nullable|string|max:1000',
+            'security_photos' => 'nullable|array|max:10',
+            'security_photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
-        DB::transaction(function () use ($request, $document, $workflow, $data) {
-            $doc = DeliveryDocument::lockForUpdate()->findOrFail($document->id);
-            $this->authorizeDocument($request, $doc);
-            abort_unless(hash_equals($doc->inspectionVersion(), $data['inspection_version']), 409, 'Data dokumen berubah. Muat ulang halaman lalu periksa kembali.');
-            abort_unless($doc->status === 'DRIVER_HANDOVER' && ! $doc->security_code_used_at, 409, 'Dokumen belum siap diperiksa atau nomor unik sudah ditutup.');
-            $actor = User::where('username', 'security.gate')->lockForUpdate()->firstOrFail();
-            abort_unless($doc->actionableBy($actor) && isset($doc->actions()['release']), 403, 'Dokumen belum siap diselesaikan oleh Security.');
-            $workflow->transition($doc, $actor, 'release', $data['notes'] ?? null, [], [
-                'security_device_name' => 'Security PWA - unique number', 'security_officer_name' => trim($data['security_name']),
-                'actual_actor_name' => trim($data['security_name']), 'driver_name' => trim($data['driver_name']),
-            ]);
-            $doc->refresh()->update(['security_code_used_at' => now()]);
-        });
+        $photoPaths = [];
+        try {
+            DB::transaction(function () use ($request, $document, $workflow, $data, &$photoPaths) {
+                $doc = DeliveryDocument::lockForUpdate()->findOrFail($document->id);
+                $this->authorizeDocument($request, $doc);
+                abort_unless(hash_equals($doc->inspectionVersion(), $data['inspection_version']), 409, 'Data dokumen berubah. Muat ulang halaman lalu periksa kembali.');
+                abort_unless($doc->status === 'DRIVER_HANDOVER' && ! $doc->security_code_used_at, 409, 'Dokumen belum siap diperiksa atau nomor unik sudah ditutup.');
+                $actor = User::where('username', 'security.gate')->lockForUpdate()->firstOrFail();
+                abort_unless($doc->actionableBy($actor) && isset($doc->actions()['release']), 403, 'Dokumen belum siap diselesaikan oleh Security.');
+                foreach ((array) $request->file('security_photos', []) as $photo) {
+                    $photoPaths[] = $photo->store('security-checks/'.$doc->id, 'local');
+                }
+                if ($photoPaths) {
+                    $doc->update(['security_photo_path' => $photoPaths[0], 'security_photo_paths' => $photoPaths]);
+                }
+                $workflow->transition($doc, $actor, 'release', $data['notes'] ?? null, [], [
+                    'security_device_name' => 'Security PWA - unique number', 'security_officer_name' => trim($data['security_name']),
+                    'actual_actor_name' => trim($data['security_name']), 'driver_name' => trim($data['driver_name']),
+                ]);
+                $doc->refresh()->update(['security_code_used_at' => now()]);
+            });
+        } catch (\Throwable $exception) {
+            if ($photoPaths) {
+                Storage::disk('local')->delete($photoPaths);
+            }
+            throw $exception;
+        }
 
         return redirect()->route('security.show', $document)->with('success', 'Pemeriksaan selesai oleh '.trim($data['security_name']).'. Nomor unik sudah ditutup.');
     }

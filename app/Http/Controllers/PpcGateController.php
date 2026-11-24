@@ -54,7 +54,7 @@ class PpcGateController extends Controller
     {
         $this->authorizeDocument($request, $document);
 
-        return response()->view('ppc.show', ['document' => $document])->header('Cache-Control', 'no-store, private');
+        return response()->view('ppc.show', ['document' => $document->load('creator')])->header('Cache-Control', 'no-store, private');
     }
 
     public function weigh(Request $request, DeliveryDocument $document, DocumentWorkflow $workflow)
