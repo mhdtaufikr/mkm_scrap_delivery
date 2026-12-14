@@ -13,6 +13,58 @@ use Illuminate\Validation\ValidationException;
 
 class PpcGateController extends Controller
 {
+    public function worklist(Request $request)
+    {
+        abort_unless($request->user()->hasPermission('documents.create'), 403);
+        $documents = DeliveryDocument::with('creator')
+            ->where('type', 'DISPOSAL')
+            ->where('status', 'DRAFT')
+            ->whereNull('ppc_code_used_at')
+            ->latest('id')
+            ->paginate(20);
+
+        return response()->view('ppc.worklist', compact('documents'))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function weighAuthenticated(Request $request, DeliveryDocument $document, DocumentWorkflow $workflow)
+    {
+        abort_unless($request->user()->hasPermission('documents.create'), 403);
+        abort_unless($document->type === 'DISPOSAL', 404);
+        $data = $request->validate([
+            'inspection_version' => 'required|string|size:64',
+            'gross_weight' => 'required|numeric|min:0|max:999999999',
+        ]);
+
+        DB::transaction(function () use ($request, $document, $workflow, $data) {
+            $doc = DeliveryDocument::lockForUpdate()->findOrFail($document->id);
+            abort_unless($doc->type === 'DISPOSAL' && $doc->status === 'DRAFT' && ! $doc->ppc_code_used_at, 409, 'Dokumen sudah ditimbang atau tidak lagi menunggu PPC.');
+            abort_unless(hash_equals($doc->inspectionVersion(), $data['inspection_version']), 409, 'Data dokumen berubah. Muat ulang halaman lalu periksa kembali.');
+
+            $details = $doc->form_details ?? [];
+            $netWeight = $details['net_weight'] ?? null;
+            if (! is_numeric($netWeight)) {
+                throw ValidationException::withMessages(['gross_weight' => 'Timbang 1 (Truck Kosong) belum tersedia.']);
+            }
+            if ((float) $data['gross_weight'] < (float) $netWeight) {
+                throw ValidationException::withMessages(['gross_weight' => 'Timbang 2 (Truck Isi) harus sama dengan atau lebih besar dari Timbang 1.']);
+            }
+
+            $definition = app(ApprovalConfiguration::class)->definition($doc);
+            $startCode = data_get($definition, 'start_code');
+            $firstApprovers = data_get($definition, 'steps.'.$startCode.'.user_ids', []);
+            $procurementApprover = User::where('username', 'mkm02119')->where('access_status', 'approved')->where('is_active', true)->first();
+            if (! $procurementApprover || ! in_array($procurementApprover->id, $firstApprovers, true)) {
+                throw ValidationException::withMessages(['gross_weight' => 'Workflow approval Disposal belum diarahkan ke Procurement. Hubungi administrator.']);
+            }
+
+            $details['gross_weight'] = $data['gross_weight'];
+            $doc->update(['form_details' => $details, 'ppc_code_used_at' => now()]);
+            $workflow->transition($doc, $request->user(), 'submit', 'Timbang 2 (Truck Isi) diinput melalui menu PPC.');
+        });
+
+        return redirect()->route('ppc.worklist')->with('success', 'Timbang 2 tersimpan. Dokumen sudah dikirim ke Procurement untuk proses approval.');
+    }
+
     public function index()
     {
         return response()->view('ppc.index')->header('Cache-Control', 'no-store, private');

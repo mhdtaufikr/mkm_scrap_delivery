@@ -116,7 +116,12 @@ class ApprovalConfiguration
             return false;
         }
         if ($doc->status === 'DRAFT') {
-            return $doc->editableBy($user) && $this->definition($doc) !== null;
+            $canSubmitWeighedDisposal = $doc->type === 'DISPOSAL'
+                && $doc->ppc_code_used_at !== null
+                && is_numeric(data_get($doc->form_details, 'gross_weight'))
+                && $user->hasPermission('documents.create');
+
+            return ($doc->editableBy($user) || $canSubmitWeighedDisposal) && $this->definition($doc) !== null;
         }
         $step = $this->definition($doc)['steps'][$doc->status] ?? null;
         if (! $step) {

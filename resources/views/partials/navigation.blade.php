@@ -5,6 +5,7 @@ $links = [
  ['documents.index', 'Goods Release', 'file', []],
  ['documents.index', 'My Tasks', 'clock', ['queue' => 1]],
 ];
+if($user->hasPermission('documents.create')) $links[] = ['ppc.worklist', 'Input Timbang 2', 'scale', []];
 $administration = [];
 if($user->hasPermission('users.manage')) {
  $administration[] = ['access-requests.index', 'Access requests'];

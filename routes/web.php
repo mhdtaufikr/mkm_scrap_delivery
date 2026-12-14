@@ -39,6 +39,8 @@ Route::middleware(['auth', 'account.ready'])->group(function () {
     Route::get('/documents/{document}/evidence', [DocumentController::class, 'evidence'])->name('documents.evidence');
     Route::get('/documents/{document}/events/{event}/evidence', [DocumentController::class, 'eventEvidence'])->name('documents.event-evidence');
     Route::get('/documents/{document}/security-photo/{photo?}', [DocumentController::class, 'securityPhoto'])->whereNumber('photo')->name('documents.security-photo');
+    Route::get('/ppc/weighing', [PpcGateController::class, 'worklist'])->name('ppc.worklist');
+    Route::post('/ppc/weighing/{document}', [PpcGateController::class, 'weighAuthenticated'])->middleware('throttle:20,1')->name('ppc.weigh-authenticated');
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->name('users.store');
     Route::patch('/users/{user}', [UserController::class, 'update'])->name('users.update');
