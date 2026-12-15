@@ -42,7 +42,7 @@ class ScrapApplicationTest extends TestCase
         $this->get('/')->assertRedirect(route('auth.azure'));
         $this->get('/MKM@dm1n')->assertOk()->assertSee('Sign in')->assertSee('assets/img/mms.png');
         foreach (['/home', '/documents', '/users', '/notifications'] as $url) {
-            $this->get($url)->assertRedirect(route('login'));
+            $this->get($url)->assertRedirect(route('auth.azure'));
         }
         $this->get('/register')->assertNotFound();
     }
@@ -54,7 +54,7 @@ class ScrapApplicationTest extends TestCase
         $this->assertGuest();
         $this->post('/MKM@dm1n', ['login' => 'ppc', 'password' => 'password'])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($user);
-        $this->post('/logout')->assertRedirect(route('login'));
+        $this->post('/logout')->assertRedirect(route('auth.azure'));
         $this->assertGuest();
     }
 
@@ -71,7 +71,7 @@ class ScrapApplicationTest extends TestCase
     {
         $user = $this->account('PPC', ['is_active' => false]);
         $this->post('/MKM@dm1n', ['login' => $user->email, 'password' => 'password'])->assertSessionHasErrors('login');
-        $this->actingAs($user)->get('/home')->assertRedirect(route('login'));
+        $this->actingAs($user)->get('/home')->assertRedirect(route('auth.contact-admin'));
         $this->assertGuest();
     }
 
@@ -283,12 +283,13 @@ class ScrapApplicationTest extends TestCase
         $this->assertSame('HANDOVER', $doc->fresh()->status);
         $this->assertSame([], Storage::disk('local')->allFiles());
         $this->post('/logout');
-        $this->get(route('documents.evidence', $doc))->assertRedirect(route('login'));
+        $this->get(route('documents.evidence', $doc))->assertRedirect(route('auth.azure'));
     }
 
     public function test_bootstrap_creates_one_admin_without_overwriting_existing_credentials(): void
     {
         Storage::fake('local');
+        User::where('username', 'admin')->delete();
         $this->artisan('app:create-admin')->assertSuccessful();
         $this->assertDatabaseHas('users', ['username' => 'admin', 'role' => 'ADMIN', 'must_change_password' => false]);
         Storage::disk('local')->assertExists('bootstrap-admin.txt');

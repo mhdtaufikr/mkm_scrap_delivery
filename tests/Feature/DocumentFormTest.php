@@ -143,7 +143,7 @@ class DocumentFormTest extends TestCase
         unset($data['items'],$data['form_details']);
         $data['goods_description'] = 'Legacy goods';
         $d = DeliveryDocument::create([...$data, 'number' => 'SMB-LEGACY', 'created_by' => $u->id, 'status' => 'DRAFT']);
-        $this->get(route('documents.print', [$d, 'template' => 'smb']))->assertRedirect(route('login'));
+        $this->get(route('documents.print', [$d, 'template' => 'smb']))->assertRedirect(route('auth.azure'));
         $pending = User::factory()->create(['access_status' => 'pending']);
         $this->actingAs($pending)->get(route('documents.print', [$d, 'template' => 'smb']))->assertRedirect(route('access.show'));
         $this->actingAs($u)->get(route('documents.print', [$d, 'template' => 'delivery']))->assertOk()->assertSee('Legacy goods');

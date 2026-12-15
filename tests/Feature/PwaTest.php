@@ -60,6 +60,6 @@ class PwaTest extends TestCase
         $this->get('/app/home')->assertOk();
         $this->get('/MKM@dm1n')->assertOk();
         $this->assertGuest();
-        $this->get('/app/home')->assertRedirect(route('login'));
+        $this->get('/app/home')->assertRedirect(route('auth.azure'));
     }
 }

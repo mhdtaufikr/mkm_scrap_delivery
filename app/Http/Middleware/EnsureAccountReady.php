@@ -17,7 +17,7 @@ class EnsureAccountReady
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['login' => 'Account is inactive. Contact your administrator.']);
+            return redirect()->route('auth.contact-admin');
         }
         if ($request->user()->access_status !== 'approved' && ! Str::is(['access.*', 'profile.*', 'logout'], $routeName)) {
             return redirect()->route('access.show');

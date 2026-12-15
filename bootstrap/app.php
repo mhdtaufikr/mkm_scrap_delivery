@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias(['account.ready' => EnsureAccountReady::class]);
         $middleware->authenticateSessions();
+        $middleware->redirectGuestsTo(fn () => route('auth.azure'));
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->dontFlash(['pin', 'activation_code']);

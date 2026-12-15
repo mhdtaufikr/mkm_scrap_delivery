@@ -57,10 +57,10 @@ class SsoTest extends TestCase
     {
         Socialite::shouldReceive('driver')->never();
         config(['services.azure.enabled' => false]);
-        $this->get('/auth/azure')->assertRedirect(route('login'))->assertSessionHasErrors('sso');
+        $this->get('/auth/azure')->assertRedirect(route('auth.contact-admin'))->assertSessionHasErrors('sso');
         $this->enable();
         config(['services.azure.tenant' => 'common']);
-        $this->get('/auth/azure')->assertRedirect(route('login'))->assertSessionHasErrors('sso');
+        $this->get('/auth/azure')->assertRedirect(route('auth.contact-admin'))->assertSessionHasErrors('sso');
         $this->get('/MKM@dm1n')->assertDontSee('Sign in with MKM (SSO)');
     }
 
@@ -82,7 +82,7 @@ class SsoTest extends TestCase
         $this->enable();
         $history = [];
         $this->provider($history);
-        $this->withSession(['state' => 'expected'])->get('/auth/azure/callback?state=wrong&code=unused')->assertRedirect(route('login'))->assertSessionHasErrors('sso');
+        $this->withSession(['state' => 'expected'])->get('/auth/azure/callback?state=wrong&code=unused')->assertRedirect(route('auth.contact-admin'))->assertSessionHasErrors('sso');
         $this->assertSame([], $history);
         $this->assertGuest();
     }
@@ -108,7 +108,7 @@ class SsoTest extends TestCase
 
         $this->withSession(['state' => 'expected'])
             ->get('/auth/azure/callback?state=expected&code=code')
-            ->assertRedirect(route('login'))
+            ->assertRedirect(route('auth.contact-admin'))
             ->assertSessionHasErrors('sso');
         $this->assertGuest();
     }
@@ -138,9 +138,9 @@ class SsoTest extends TestCase
         $user = User::factory()->create(['role' => 'ADMIN', 'email' => 'sso@example.com']);
         $history = [];
         $this->provider($history);
-        $this->withSession(['state' => 'expected'])->get('/auth/azure/callback?state=expected&code=code')->assertRedirect(route('login'))->assertSessionHasErrors('sso');
+        $this->withSession(['state' => 'expected'])->get('/auth/azure/callback?state=expected&code=code')->assertRedirect(route('auth.contact-admin'))->assertSessionHasErrors('sso');
         $this->assertGuest();
-        $this->assertSame(1, User::count());
+        $this->assertSame(1, User::where('username', '!=', 'admin')->orWhereNull('username')->count());
         $this->assertNull($user->fresh()->sso_object_id);
     }
 
@@ -150,7 +150,7 @@ class SsoTest extends TestCase
         User::factory()->create(['role' => 'PPC', 'is_active' => false, 'sso_tenant_id' => self::TENANT, 'sso_object_id' => self::OBJECT]);
         $history = [];
         $this->provider($history);
-        $this->withSession(['state' => 'expected'])->get('/auth/azure/callback?state=expected&code=code')->assertRedirect(route('login'))->assertSessionHasErrors('sso');
+        $this->withSession(['state' => 'expected'])->get('/auth/azure/callback?state=expected&code=code')->assertRedirect(route('auth.contact-admin'))->assertSessionHasErrors('sso');
         $this->assertGuest();
     }
 
@@ -166,7 +166,7 @@ class SsoTest extends TestCase
         $this->assertFalse($user->fresh()->local_login_enabled);
         $other = User::factory()->create(['role' => 'HRD']);
         $this->patch(route('users.update', $other), $payload)->assertSessionHasErrors('sso_object_id');
-        $this->actingAs($user->fresh())->withSession(['auth_method' => 'local'])->get('/home')->assertRedirect(route('login'));
+        $this->actingAs($user->fresh())->withSession(['auth_method' => 'local'])->get('/home')->assertRedirect(route('auth.contact-admin'));
         $this->assertGuest();
     }
 

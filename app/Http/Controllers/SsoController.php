@@ -23,7 +23,7 @@ class SsoController extends Controller
     public function redirect(Request $request)
     {
         if (! self::configured()) {
-            return redirect()->route('login')->withErrors(['sso' => 'SSO is not enabled. Use local login or contact your administrator.']);
+            return redirect()->route('auth.contact-admin')->withErrors(['sso' => 'SSO is not enabled. Contact your administrator or IT.']);
         }
 
         $provider = Socialite::driver('azure');
@@ -37,7 +37,7 @@ class SsoController extends Controller
     public function callback(Request $request, MicrosoftProfileSync $profiles)
     {
         if (! self::configured()) {
-            return redirect()->route('login')->withErrors(['sso' => 'SSO configuration is incomplete.']);
+            return redirect()->route('auth.contact-admin')->withErrors(['sso' => 'SSO configuration is incomplete.']);
         }
         try {
             // Stateful authorization-code flow: Socialite validates the session state before exchanging the code.
@@ -85,7 +85,10 @@ class SsoController extends Controller
                 });
             }
             if (! $user || ! $user->is_active || ! $user->roleRecord?->is_active) {
-                return redirect()->route('login')->withErrors(['sso' => 'The SSO account is not authorized or is inactive. Contact your administrator.']);
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return redirect()->route('auth.contact-admin')->withErrors(['sso' => 'The SSO account is not authorized or is inactive. Contact your administrator.']);
             }
             $profiles->sync($user, $identity);
             Auth::login($user, false);
@@ -103,8 +106,11 @@ class SsoController extends Controller
         } catch (\Throwable $exception) {
             // Never log provider messages, response bodies, authorization codes, access tokens, or secrets.
             Log::warning('SSO login failed.', $this->safeProviderFailureContext($exception));
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['sso' => 'SSO sign-in failed or the session expired. Restart using the SSO sign-in button.']);
+            return redirect()->route('auth.contact-admin')->withErrors(['sso' => 'SSO sign-in failed or the session expired. Contact your administrator or IT.']);
         }
     }
 

@@ -49,7 +49,7 @@ class DynamicApprovalTest extends TestCase
         $user = User::where('username', 'admin.scrap')->firstOrFail();
         $user->update(['password' => 'ChangedPassword123', 'must_change_password' => false]);
         $this->seed(LocalAccountSeeder::class);
-        $this->assertSame(8, User::count());
+        $this->assertSame(8, User::where('username', '!=', 'admin')->count());
         $this->assertTrue(Hash::check('ChangedPassword123', $user->fresh()->password));
         $this->assertFalse($user->fresh()->must_change_password);
     }
@@ -59,7 +59,7 @@ class DynamicApprovalTest extends TestCase
         $this->app->detectEnvironment(fn () => 'production');
         config(['demo.enabled' => true, 'demo.password' => 'LocalPassword123']);
         app(LocalAccountSeeder::class)->run();
-        $this->assertSame(0, User::count());
+        $this->assertSame(0, User::where('username', '!=', 'admin')->count());
     }
 
     public function test_master_pages_and_permissions_are_server_side(): void

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'auth.azure'));
 Route::get('/MKM@dm1n', [AuthController::class, 'login'])->name('login');
+Route::get('/auth/contact-administrator', fn () => response()->view('auth.contact-admin')->header('Cache-Control', 'no-store, private'))->name('auth.contact-admin');
 Route::middleware('guest')->group(function () {
     Route::post('/MKM@dm1n', [AuthController::class, 'authenticate'])->name('auth.login');
     Route::get('/login', fn () => redirect()->route('auth.azure'));

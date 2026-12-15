@@ -70,7 +70,7 @@ class MicrosoftProfileTest extends TestCase
         $this->assertSame('Original department', $user->fresh()->department);
         $this->assertNull($user->fresh()->avatar_path);
         $this->assertSame([], Storage::disk('local')->allFiles());
-        $this->get(route('profile.avatar'))->assertRedirect(route('login'));
+        $this->get(route('profile.avatar'))->assertRedirect(route('auth.azure'));
         $other = User::factory()->create(['role' => 'VIEWER']);
         $this->actingAs($other)->get(route('profile.avatar', ['user' => $user->id]))->assertNotFound();
     }
