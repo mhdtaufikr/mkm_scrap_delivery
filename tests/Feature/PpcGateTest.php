@@ -26,11 +26,17 @@ class PpcGateTest extends TestCase
     private function createDisposal(): DeliveryDocument
     {
         $owner = User::where('username', 'mkm01868')->firstOrFail();
-        $this->actingAs($owner)->post(route('documents.store'), [
-            'type' => 'DISPOSAL', 'document_date' => '2026-11-10',
-            'company' => 'Buyer Disposal', 'destination' => 'Jakarta', 'vehicle' => 'Truck', 'plate_number' => 'B 7788 MKM',
-            'items' => [['name' => 'Material Disposal', 'quantity' => 1, 'unit' => 'kg']],
-            'form_details' => ['net_weight' => 100], 'submission_intent' => 'submit',
+        $fisty = User::where('username', 'mkm02119')->firstOrFail();
+        $this->withSession(['password_hash_web'=>$fisty->getAuthPassword()])->actingAs($fisty)->post(route('documents.store'), [
+            'type'=>'DISPOSAL', 'pr_number'=>'PR-001', 'goods_name'=>'Material Disposal',
+            'time'=>'09.00 WIB', 'buyer'=>'Buyer Disposal', 'place'=>'MKM 2', 'note'=>'weigh', 'submission_intent'=>'submit',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $doc = DeliveryDocument::latest('id')->firstOrFail();
+        $this->withSession(['password_hash_web'=>$owner->getAuthPassword()])->actingAs($owner)->put(route('documents.update', $doc), [
+            'type'=>'DISPOSAL', 'document_date'=>today()->format('Y-m-d'), 'inspection_version'=>$doc->inspectionVersion(),
+            'company'=>'Buyer Disposal', 'destination'=>'Jakarta', 'vehicle'=>'Truck', 'plate_number'=>'B 7788 MKM',
+            'receiver_name'=>'Receiver Disposal', 'items'=>[['name'=>'Material Disposal', 'quantity'=>1, 'unit'=>'kg']],
+            'form_details'=>['net_weight'=>100, 'loader_name'=>'Driver Disposal'],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         return DeliveryDocument::latest('id')->firstOrFail();
@@ -48,7 +54,7 @@ class PpcGateTest extends TestCase
         $this->assertSame($code, $document->gateCode());
         $this->assertArrayNotHasKey('gross_weight', $document->form_details);
 
-        $this->actingAs($document->creator)->post(route('documents.transition', $document), [
+        $this->actingAs($document->ppcCompleter)->post(route('documents.transition', $document), [
             'action' => 'submit', 'confirmed' => 1,
         ])->assertSessionHasErrors('action');
         $this->assertSame('DRAFT', $document->fresh()->status);

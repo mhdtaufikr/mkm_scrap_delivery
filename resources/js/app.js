@@ -198,6 +198,12 @@ document.querySelectorAll('[data-goods-form]').forEach((form) => {
     const type = form.querySelector('#type');
     if (form.hasAttribute('data-material-form')) return;
     const syncType = () => {
+        if (type.dataset.documentTypeRoute && type.value === 'DISPOSAL') {
+            const target = new URL(type.dataset.documentTypeRoute, window.location.origin);
+            target.searchParams.set('type', 'DISPOSAL');
+            window.location.assign(target.href);
+            return;
+        }
         form.querySelectorAll('[data-type-panel]').forEach((panel) => {
             panel.hidden = !panel.dataset.typePanel.split(',').includes(type.value);
             panel.disabled = panel.hidden;
@@ -264,3 +270,23 @@ document.querySelectorAll('[data-security-photo-manager]').forEach((manager) => 
 });
 
 import './pwa';
+
+
+document.querySelectorAll('[data-disposal-note-select]').forEach((select) => {
+    const preview = select.closest('footer').querySelector('[data-disposal-note-preview]');
+    const update = () => {
+        preview.textContent = select.selectedOptions[0]?.dataset.note || 'Pilih note pada dropdown di atas.';
+    };
+    select.addEventListener('change', update);
+    update();
+});
+
+
+document.querySelectorAll('[data-document-type-route]').forEach((select) => {
+    if (select.closest('[data-goods-form]')) return;
+    select.addEventListener('change', () => {
+        const target = new URL(select.dataset.documentTypeRoute, window.location.origin);
+        target.searchParams.set('type', select.value);
+        window.location.assign(target.href);
+    });
+});

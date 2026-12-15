@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Dashboard')
 @section('content')
-<div class="page-heading"><div><h1 class="text-lg font-bold">Dashboard</h1><p class="help">Welcome, {{ auth()->user()->name }}.</p></div>@if(auth()->user()->canCreateDocuments())<a class="btn" href="{{ route('documents.create') }}">+ New goods release</a>@endif</div>
+<div class="page-heading"><div><h1 class="text-lg font-bold">Dashboard</h1><p class="help">Welcome, {{ auth()->user()->name }}.</p></div>@if(auth()->user()->canCreateDocuments())<a class="btn" href="{{ route('documents.create') }}">{{ auth()->user()->canPrepareMaterials() ? '+ Pengajuan Disposal' : '+ New goods release' }}</a>@endif</div>
 @include('documents.filters')
 <div class="stat-strip">
 @foreach([['Total', $total], ['Open', $total - ($counts['COMPLETED'] ?? 0)], ['Close', $counts['COMPLETED'] ?? 0], ['Draft', $counts['DRAFT'] ?? 0]] as [$label, $value])

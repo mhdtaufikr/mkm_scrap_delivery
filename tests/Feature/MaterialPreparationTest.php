@@ -30,13 +30,12 @@ class MaterialPreparationTest extends TestCase
         return $this->actingAs($user);
     }
 
-    private function materials(string $type = 'SCRAP'): array
+    private function materials(string $type = 'DISPOSAL'): array
     {
-        return ['type' => $type, 'document_date' => '2026-12-15', 'submission_intent' => 'submit',
-            'items' => [
-                ['code' => 'A01', 'name' => 'Material A', 'quantity' => 2, 'unit' => 'pcs'],
-                ['code' => 'B02', 'name' => 'Material B', 'quantity' => 3, 'unit' => 'kg'],
-            ]];
+        return ['type' => $type, 'submission_intent' => 'submit', 'pr_number' => 'PR-2026-001',
+            'goods_name' => "OP No: CS-215\nMc Name: Finish grinding Machine",
+            'destruction_date' => '2026-12-20', 'time' => '11.00 WIB - selesai',
+            'buyer' => 'PT NIB', 'place' => 'MKM 2', 'note' => 'destroy_weigh'];
     }
 
     private function completion(DeliveryDocument $doc): array
@@ -44,6 +43,7 @@ class MaterialPreparationTest extends TestCase
         return ['type' => $doc->type, 'document_date' => '2026-12-15', 'inspection_version' => $doc->inspectionVersion(),
             'company' => 'Buyer Test', 'destination' => 'Jakarta', 'vehicle' => 'Truck', 'plate_number' => 'B 1234 PPC',
             'receiver_name' => 'Penerima Test', 'form_details' => ['loader_name' => 'Driver Test', 'net_weight' => 120],
+            'items' => [['name' => $doc->items[0]['name'], 'quantity' => 2, 'unit' => 'pcs']],
             'submission_intent' => 'submit'];
     }
 
@@ -51,25 +51,30 @@ class MaterialPreparationTest extends TestCase
     {
         $fisty = User::where('username', 'mkm02119')->firstOrFail();
         $ppc = User::where('username', 'mkm01868')->firstOrFail();
-        $this->loginAs($fisty)->get(route('documents.create'))->assertOk()->assertSee('Input material SMB')->assertDontSee('name="company"', false);
+        $this->loginAs($fisty)->get(route('documents.create'))->assertOk()->assertSee('Pengajuan Disposal')->assertSee('No. PR')->assertDontSee('name="items[0][quantity]"', false)->assertDontSee('name="company"', false);
         $this->post(route('documents.store'), $this->materials())->assertRedirect()->assertSessionHasNoErrors();
         $doc = DeliveryDocument::latest('id')->firstOrFail();
         $number = $doc->number;
         $items = $doc->items;
         $this->assertSame('PPC_COMPLETION', $doc->status);
         $this->assertSame($fisty->id, $doc->created_by);
-        $this->assertSame('', $doc->company);
+        $this->assertSame('PT NIB', $doc->company);
+        $this->assertArrayNotHasKey('quantity', $doc->items[0]);
+        $this->get(route('documents.show', $doc))->assertOk()->assertSee('PR-2026-001');
         $this->assertNull($doc->gateCode());
         $this->assertFalse($doc->actionableBy($fisty));
         Notification::assertSentTo($ppc, \App\Notifications\DocumentUpdated::class);
         $this->get(route('documents.edit', $doc))->assertForbidden();
         $this->loginAs($ppc)->get(route('documents.index', ['queue' => 1]))->assertOk()->assertSee($number);
-        $this->get(route('documents.edit', $doc))->assertOk()->assertSee('Material A')->assertSee('Material B')->assertSee('Nama penerima')->assertDontSee('data-add-goods', false);
+        $this->get(route('documents.edit', $doc))->assertOk()->assertSee('Finish grinding Machine')->assertSee('Nama penerima')->assertDontSee('data-add-goods', false);
         $this->put(route('documents.update', $doc), $this->completion($doc))->assertRedirect()->assertSessionHasNoErrors();
+        $doc->refresh();
+        $this->assertSame('DRAFT', $doc->status);
+        $this->post(route('ppc.weigh-authenticated', $doc), ['inspection_version' => $doc->inspectionVersion(), 'gross_weight' => 180])->assertRedirect()->assertSessionHasNoErrors();
         $doc->refresh();
         $this->assertSame('SALES_APPROVAL', $doc->status);
         $this->assertSame($number, $doc->number);
-        $this->assertSame($items, $doc->items);
+        $this->assertSame($items[0]['name'], $doc->items[0]['name']);
         $this->assertSame($ppc->id, $doc->ppc_completed_by);
         $workflow = app(DocumentWorkflow::class);
         $workflow->transition($doc, $fisty, 'approve');
@@ -83,7 +88,7 @@ class MaterialPreparationTest extends TestCase
         $doc->refresh();
         $this->assertSame('COMPLETED', $doc->status);
         $this->assertSame('Penerima Test', $doc->receiver_name);
-        $this->assertSame($items, $doc->items);
+        $this->assertSame($items[0]['name'], $doc->items[0]['name']);
         $this->assertSame($number, $doc->number);
         $this->get(route('documents.print', [$doc, 'template' => 'delivery']))->assertOk()->assertSee('Penerima Test')->assertSee('Driver Actual');
     }
@@ -100,13 +105,13 @@ class MaterialPreparationTest extends TestCase
         $this->assertNull($doc->ppcCode());
         $this->get(route('documents.edit', $doc))->assertOk();
         $this->loginAs($other)->put(route('documents.update', $doc), $data)->assertForbidden();
-        $data['items'][0]['quantity'] = 5;
+        $data['goods_name'] = 'Revisi nama barang';
         $data['submission_intent'] = 'submit';
         $this->loginAs($owner)->put(route('documents.update', $doc), $data)->assertRedirect()->assertSessionHasNoErrors();
         $doc->refresh();
         $this->assertSame('PPC_COMPLETION', $doc->status);
-        $this->assertEquals(5, $doc->items[0]['quantity']);
-        $this->assertCount(2, $doc->items);
+        $this->assertSame('Revisi nama barang', $doc->items[0]['name']);
+        $this->assertCount(1, $doc->items);
     }
 
     public function test_ppc_cannot_change_or_drop_materials_and_must_complete_required_information(): void
@@ -115,7 +120,7 @@ class MaterialPreparationTest extends TestCase
         $doc = DeliveryDocument::latest('id')->firstOrFail();
         $ppc = User::where('username', 'mkm01868')->firstOrFail();
         $data = $this->completion($doc);
-        $data['items'] = [$doc->items[0]];
+        $data['items'] = [];
         $this->loginAs($ppc)->put(route('documents.update', $doc), $data)->assertSessionHasErrors('items');
         $data = $this->completion($doc);
         unset($data['receiver_name'], $data['form_details']['loader_name']);
@@ -146,7 +151,7 @@ class MaterialPreparationTest extends TestCase
         $this->post(route('ppc.lookup'), ['ppc_code' => $doc->ppcCode()])->assertRedirect();
         $this->post(route('ppc.weigh', $doc), ['inspection_version' => $doc->inspectionVersion(), 'gross_weight' => 180])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('SALES_APPROVAL', $doc->fresh()->status);
-        $this->assertCount(2, $doc->fresh()->items);
+        $this->assertCount(1, $doc->fresh()->items);
     }
 
     public function test_returned_document_goes_back_to_ppc_and_materials_stay_locked(): void
@@ -156,6 +161,8 @@ class MaterialPreparationTest extends TestCase
         $this->loginAs($fisty)->post(route('documents.store'), $this->materials())->assertRedirect();
         $doc = DeliveryDocument::latest('id')->firstOrFail();
         $this->loginAs($ppc)->put(route('documents.update', $doc), $this->completion($doc))->assertRedirect();
+        $doc->refresh();
+        $this->post(route('ppc.weigh-authenticated', $doc), ['inspection_version' => $doc->inspectionVersion(), 'gross_weight' => 180])->assertRedirect();
         app(DocumentWorkflow::class)->transition($doc, $fisty, 'return', 'Data kendaraan perlu diperbaiki.');
         $doc->refresh();
         $this->assertSame('DRAFT', $doc->status);
@@ -164,6 +171,85 @@ class MaterialPreparationTest extends TestCase
         $this->get(route('documents.index', ['queue' => 1]))->assertOk()->assertSee($doc->number);
         $this->post(route('documents.transition', $doc), ['action' => 'submit', 'confirmed' => 1])->assertSessionHasErrors('action');
         $this->put(route('documents.update', $doc), $this->completion($doc))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('DRAFT', $doc->fresh()->status);
+        $doc->refresh();
+        $this->post(route('ppc.weigh-authenticated', $doc), ['inspection_version' => $doc->inspectionVersion(), 'gross_weight' => 180])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('SALES_APPROVAL', $doc->fresh()->status);
+    }
+
+    public function test_fisty_form_is_disposal_only_and_note_must_be_one_of_the_three_options(): void
+    {
+        $this->loginAs(User::where('username', 'mkm02119')->firstOrFail());
+        $this->post(route('documents.store'), $this->materials('SCRAP'))->assertSessionHasErrors('type');
+        $this->post(route('documents.store'), [...$this->materials(), 'note' => 'custom'])->assertSessionHasErrors('note');
+        $this->post(route('documents.store'), [...$this->materials(), 'pr_number' => ''])->assertSessionHasErrors('pr_number');
+        $this->assertDatabaseCount('delivery_documents', 0);
+        foreach (DeliveryDocument::DISPOSAL_NOTES as $note => $text) {
+            $this->post(route('documents.store'), [...$this->materials(), 'note' => $note, 'destruction_date' => null])->assertRedirect()->assertSessionHasNoErrors();
+            $doc = DeliveryDocument::latest('id')->firstOrFail();
+            $this->assertSame($text, $doc->disposalNote());
+            foreach (['release', 'smb', 'delivery'] as $template) {
+                $response = $this->get(route('documents.print', [$doc, 'template' => $template]))->assertOk()->assertSee($text);
+                if ($template === 'release') {
+                    $response->assertSee('PR-2026-001')->assertSee('11.00 WIB - selesai')->assertSee('PT NIB')->assertSee('MKM 2')->assertDontSee('Tanggal Penjualan');
+                }
+            }
+        }
+    }
+
+    public function test_ppc_enriches_quantity_but_cannot_replace_source_names_or_request_details(): void
+    {
+        $this->loginAs(User::where('username', 'mkm02119')->firstOrFail())->post(route('documents.store'), $this->materials())->assertRedirect();
+        $doc = DeliveryDocument::latest('id')->firstOrFail();
+        $source = $doc->disposalRequest();
+        $this->loginAs(User::where('username', 'mkm01868')->firstOrFail());
+        $data = $this->completion($doc);
+        $data['items'][0]['name'] = 'Barang lain';
+        $this->put(route('documents.update', $doc), $data)->assertSessionHasErrors('items');
+        $data = $this->completion($doc);
+        $data['items'][0]['quantity'] = 15;
+        $data['company'] = 'Buyer lain';
+        $data['notes'] = 'Note lain';
+        $data['workflow_reference'] = 'PR-LAIN';
+        $data['form_details'] += ['location' => 'Tempat lain', 'sale_time' => 'Waktu lain', 'disposal_date' => '2027-01-01', 'sales_reference' => 'PR-LAIN'];
+        $this->put(route('documents.update', $doc), $data)->assertRedirect()->assertSessionHasNoErrors();
+        $doc->refresh();
+        $this->assertSame($source, $doc->disposalRequest());
+        $this->assertSame('PT NIB', $doc->company);
+        $this->assertSame('PR-2026-001', $doc->workflow_reference);
+        $this->assertSame('MKM 2', $doc->form_details['location']);
+        $this->assertEquals(15, $doc->items[0]['quantity']);
+        $this->assertSame($source['goods_name'], $doc->items[0]['name']);
+        $this->assertSame($doc->disposalNote(), $doc->notes);
+        $this->get(route('documents.print', [$doc, 'template' => 'release']))->assertOk()->assertSee('PR-2026-001')->assertSee('20 Dec 2026')->assertDontSee('Buyer lain');
+    }
+
+    public function test_ppc_selects_an_existing_application_instead_of_creating_another_disposal(): void
+    {
+        $fisty = User::where('username', 'mkm02119')->firstOrFail();
+        $ppc = User::where('username', 'mkm01868')->firstOrFail();
+        $this->loginAs($ppc)->get(route('documents.create', ['type'=>'DISPOSAL']))->assertOk()->assertSee('Belum ada pengajuan Disposal');
+        $this->loginAs($fisty)->post(route('documents.store'), $this->materials())->assertSessionHasNoErrors();
+        $doc = DeliveryDocument::latest('id')->firstOrFail();
+        $this->post(route('documents.store'), [...$this->materials(), 'pr_number'=>'PR-DRAF', 'submission_intent'=>'draft'])->assertSessionHasNoErrors();
+        $draft = DeliveryDocument::latest('id')->firstOrFail();
+        $this->loginAs($ppc)->get(route('documents.create', ['type'=>'DISPOSAL']))->assertOk()
+            ->assertSee($doc->number)->assertSee('PR-2026-001')->assertSee('Lanjutkan SMB')->assertSee(route('documents.edit', $doc), false)
+            ->assertViewHas('documents', fn ($documents) => ! $documents->getCollection()->contains('id', $draft->id))
+            ->assertDontSee('PR-DRAF');
+        $this->get(route('documents.create', ['type'=>'DISPOSAL', 'q'=>'PR-2026-001']))->assertOk()->assertSee($doc->number);
+        $this->post(route('documents.store'), [...$this->completion($doc), 'source_document_id'=>$doc->id])->assertSessionHasErrors('type');
+        $this->assertDatabaseCount('delivery_documents', 2);
+        $this->get(route('documents.edit', $doc))->assertOk()->assertSee('name="_token"', false)->assertDontSee('@csrf');
+        $this->put(route('documents.update', $doc), $this->completion($doc))->assertSessionHasNoErrors();
+        $this->get(route('documents.create', ['type'=>'DISPOSAL']))->assertOk()
+            ->assertViewHas('documents', fn ($documents) => ! $documents->getCollection()->contains('id', $doc->id));
+        $this->loginAs(User::factory()->create(['role'=>'VIEWER']))->get(route('documents.create', ['type'=>'DISPOSAL']))->assertForbidden();
+    }
+
+    public function test_create_and_edit_render_real_csrf_fields_without_blade_directive_text(): void
+    {
+        $this->loginAs(User::where('username', 'mkm01868')->firstOrFail())->get(route('documents.create'))->assertOk()
+            ->assertSee('name="_token"', false)->assertDontSee('@csrf')->assertSee('data-document-type-route', false);
     }
 }

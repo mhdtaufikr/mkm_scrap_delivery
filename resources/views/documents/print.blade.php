@@ -4,9 +4,13 @@
 </head><body class="document-print-page">
 <div class="no-print mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 p-3"><a href="{{ route('documents.show',$document) }}" class="btn btn-secondary">Kembali ke dokumen</a><div class="flex flex-wrap gap-2">@foreach(['smb'=>'SMB','delivery'=>'Surat Jalan','release'=>'Surat Pengeluaran Barang'] as $key=>$label)<a class="btn btn-secondary" href="{{ route('documents.print',[$document,'template'=>$key]) }}" @if($template === $key) aria-current="page" @endif>{{ $label }}</a>@endforeach<button type="button" class="btn" data-print>Cetak / Simpan PDF</button></div></div>
 <p class="no-print mx-auto max-w-5xl px-3 pb-3 text-xs text-muted">{{ $document->status === 'COMPLETED' ? 'Dokumen selesai. Nama dan waktu persetujuan berasal dari catatan proses dokumen.' : 'Pratinjau dokumen. Proses pengeluaran barang belum selesai.' }} Kolom tanda tangan disediakan untuk pihak yang terkait.</p>
+@if($template === 'release' && $document->disposalRequest())
+<div class="disposal-letter-preview">@include('documents.disposal-letter', ['editable'=>false])</div>
+@else
 <div class="paper-preview-scroll"><main class="paper-sheet paper-print-sheet {{ $template === 'release' ? 'paper-letter' : '' }} {{ count($document->items ?? []) > 10 ? 'paper-density-high' : '' }}">
 @php
 $details = $document->form_details ?? [];
+$disposalRequest = $document->disposalRequest();
 $items = $document->items ?: [['name'=>$document->goods_description,'quantity'=>'','unit'=>'']];
 $line = fn($key) => data_get($details,$key) ?: '................................';
 $approval = fn($role) => $document->printedApproval($role);
@@ -42,15 +46,16 @@ $printStatus = match($document->status) {
 <div class="paper-letter-meta"><span>{{ $letterCity }}, {{ $document->document_date->translatedFormat('d M Y') }}</span><span>NO: {{ data_get($details,'letter_number') ?: $document->number }}</span></div>
 <p>Kepada Yth.,</p><table class="paper-recipient"><tr><td>1.</td><td>HR &amp; GA Safety Section Dept.</td><td>u.p.: {{ $recipientHr }}</td></tr><tr><td>2.</td><td>PPC Dept.</td><td>u.p.: {{ $recipientPpc }}</td></tr></table>
 <p>Dengan hormat,</p><h1 class="paper-letter-subject">Perihal : &nbsp; Pengeluaran Barang</h1>
-<p class="paper-letter-reference">Sesuai dengan permohonan penjualan no: <strong>{{ $salesReference }}</strong><br>Tertanggal: {{ $salesReferenceDate }} &nbsp;&nbsp; dari {{ $originDepartment }} Dept.</p>
+<p class="paper-letter-reference">{{ $disposalRequest ? 'Sesuai dengan permohonan penjualan No. PR:' : 'Sesuai dengan permohonan penjualan no:' }} <strong>{{ $salesReference }}</strong>@unless($disposalRequest)<br>Tertanggal: {{ $salesReferenceDate }} &nbsp;&nbsp; dari {{ $originDepartment }} Dept.@endunless</p>
 <p>Maka dengan ini kami beritahukan rencana penjualan yang akan kami laksanakan sebagai berikut:</p>
-<table class="paper-letter-details"><tr><td>Nama Barang</td><td>:</td><td>@foreach($items as $item)<div>{{ $loop->iteration }}. {{ $item['name'] }} @if($item['quantity'] ?? null): {{ $item['quantity'] }} {{ $item['unit'] ?? '' }}@endif</div>@endforeach</td></tr>
-@foreach(['Tanggal Penghancuran'=>$disposalDate, 'Tanggal Penjualan'=>$saleDate, 'Waktu'=>$saleTime.' WIB', 'Pembeli'=>$document->company, 'Tempat'=>$saleLocation] as $label=>$value)<tr><td>{{ $label }}</td><td>:</td><td>{{ $value }}</td></tr>@endforeach</table>
+<table class="paper-letter-details"><tr><td>Nama Barang</td><td>:</td><td>@if($disposalRequest)<div class="whitespace-pre-line">{{ $disposalRequest['goods_name'] }}</div>@else @foreach($items as $item)<div>{{ $loop->iteration }}. {{ $item['name'] }} @if($item['quantity'] ?? null): {{ $item['quantity'] }} {{ $item['unit'] ?? '' }}@endif</div>@endforeach @endif</td></tr>
+@foreach(($disposalRequest ? ['Tanggal Penghancuran'=>!empty($disposalRequest['destruction_date']) ? $date($disposalRequest['destruction_date'], null) : '—', 'Waktu'=>$disposalRequest['time'], 'Pembeli'=>$disposalRequest['buyer'], 'Tempat'=>$disposalRequest['place']] : ['Tanggal Penghancuran'=>$disposalDate, 'Tanggal Penjualan'=>$saleDate, 'Waktu'=>$saleTime.' WIB', 'Pembeli'=>$document->company, 'Tempat'=>$saleLocation]) as $label=>$value)<tr><td>{{ $label }}</td><td>:</td><td>{{ $value }}</td></tr>@endforeach</table>
 @include('documents.weight-summary')
 <p>Mohon bantuan didalam pelaksanaan.</p><p>Terima kasih.</p>
 <div class="paper-letter-sign"><p>Procurement Dept.</p>@php($event=$procApproval)<div class="paper-approval-name">@include('documents.approval-mark', ['event'=>$event])</div><p>Dept. Head / Delegate In Charge</p></div>
 <div class="paper-letter-copy">1 &nbsp; {{ $document->company }} &nbsp;&nbsp;&nbsp;&nbsp; U.P.: {{ $buyerContact }}</div>
 @else
+@if($disposalRequest)<div class="mb-2 text-xs font-bold">No. PR: {{ $disposalRequest['pr_number'] }}</div>@endif
 @if($template === 'delivery')<div class="paper-revision"><span>No. Dokumen: LD-GA-0020</span><span>Tgl. Efektif: 01 April 2019</span><span>Rev: 0</span></div>@endif
 <div class="paper-heading-fields">
 @foreach(($template === 'smb' ? ['NAMA PENGEMUDI/KENDARAAN'=>$document->driver_name,'PERUSAHAAN'=>$document->company,'KENDARAAN'=>$document->vehicle,'TUJUAN'=>$document->destination,'NO. POL'=>$document->plate_number,'TANGGAL'=>$document->document_date->format('d-m-Y'),'JAM'=>$displayTime,'NO. SMB'=>$document->number] : ['NO. SURAT JALAN'=>$document->number,'TANGGAL'=>$document->document_date->format('d-m-Y'),'PERUSAHAAN / DEPT.'=>$document->company.' / '.$originDepartment,'JAM'=>$displayTime,'TUJUAN'=>$document->destination,'KENDARAAN'=>$document->vehicle,'PEMBAWA'=>$document->driver_name,'NO. POL'=>$document->plate_number]) as $label=>$value)
@@ -69,5 +74,8 @@ $printStatus = match($document->status) {
 <div class="paper-copy-colors"><span>Lembar: Asli/Putih - Dept. Pemilik Barang</span><span>Merah - Pengemudi / Vendor</span><span>Kuning - Security</span></div>
 @endif
 @endif
+@if($document->disposalNote())<div class="disposal-note-print">NOTE: {{ $document->disposalNote() }}</div>@endif
 <div class="paper-audit-foot">{{ $document->number }} | Status: {{ $printStatus }} | Dicetak {{ now()->translatedFormat('d M Y H:i') }} WIB</div></div>
-</main></div></body></html>
+</main></div>
+@endif
+</body></html>

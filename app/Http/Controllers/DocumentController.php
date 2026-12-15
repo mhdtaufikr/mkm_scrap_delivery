@@ -19,7 +19,7 @@ class DocumentController extends Controller
         $query = DeliveryDocument::query();
         if ($filters['q'] ?? null) {
             $term = '%'.$filters['q'].'%';
-            $query->where(fn ($q) => $q->where('number', 'like', $term)->orWhere('company', 'like', $term)->orWhere('driver_name', 'like', $term)->orWhere('plate_number', 'like', $term));
+            $query->where(fn ($q) => $q->where('number', 'like', $term)->orWhere('company', 'like', $term)->orWhere('driver_name', 'like', $term)->orWhere('plate_number', 'like', $term)->orWhere('workflow_reference', 'like', $term)->orWhere('goods_description', 'like', $term));
         }
         foreach (['status', 'type'] as $key) {
             if ($filters[$key] ?? null) {
@@ -64,8 +64,20 @@ class DocumentController extends Controller
     {
         abort_unless($request->user()->canCreateDocuments(), 403);
 
+        $selection = $request->validate(['type' => ['nullable', Rule::in(['SCRAP', 'DISPOSAL'])], 'q' => 'nullable|string|max:100']);
+        if (! $request->user()->canPrepareMaterials() && ($selection['type'] ?? null) === 'DISPOSAL') {
+            $query = DeliveryDocument::with('creator')->where('type', 'DISPOSAL')
+                ->where('material_prepared', true)->where('status', 'PPC_COMPLETION')
+                ->whereNotNull('form_details->disposal_request');
+            if ($term = $selection['q'] ?? null) {
+                $query->where(fn ($q) => $q->where('number', 'like', '%'.$term.'%')->orWhere('workflow_reference', 'like', '%'.$term.'%')->orWhere('goods_description', 'like', '%'.$term.'%'));
+            }
+
+            return view('documents.select-disposal', ['documents' => $query->latest('id')->paginate(15)->withQueryString()]);
+        }
+
         return view($request->user()->canPrepareMaterials() ? 'documents.material-form' : 'documents.form', ['document' => new DeliveryDocument([
-            'type' => 'SCRAP',
+            'type' => $request->user()->canPrepareMaterials() ? 'DISPOSAL' : 'SCRAP',
             'document_date' => today(),
             'departure_at' => now(),
         ])]);
@@ -73,6 +85,9 @@ class DocumentController extends Controller
 
     private function validated(Request $request, ?DeliveryDocument $document = null, bool $materialOnly = false): array
     {
+        if ($materialOnly && (! $document || $document->disposalRequest())) {
+            return $this->validatedDisposalRequest($request, $document);
+        }
         if ($materialOnly) {
             $request->replace($request->only(['type', 'document_date', 'items', 'notes']));
         }
@@ -103,7 +118,7 @@ class DocumentController extends Controller
             'items' => ($materialOnly ? 'required' : 'nullable').'|array|min:1|max:50',
             'items.*' => 'array:code,name,quantity,unit,pallet,posts,remarks,net_weight,gross_weight',
             'items.*.code' => 'nullable|string|max:60',
-            'items.*.name' => 'required|string|max:255',
+            'items.*.name' => 'required|string|max:'.($document?->disposalRequest() ? '5000' : '255'),
             'items.*.quantity' => 'required|numeric|gt:0|max:999999999',
             'items.*.unit' => 'required|string|max:30',
             'items.*.pallet' => 'nullable|string|max:60',
@@ -146,6 +161,33 @@ class DocumentController extends Controller
         return $data;
     }
 
+    private function validatedDisposalRequest(Request $request, ?DeliveryDocument $document): array
+    {
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['DISPOSAL'])],
+            'pr_number' => 'required|string|max:100',
+            'goods_name' => 'required|string|max:5000',
+            'destruction_date' => 'nullable|date_format:Y-m-d',
+            'time' => 'required|string|max:100',
+            'buyer' => 'required|string|max:200',
+            'place' => 'required|string|max:200',
+            'note' => ['required', Rule::in(array_keys(DeliveryDocument::DISPOSAL_NOTES))],
+        ]);
+        unset($data['type']);
+
+        return [
+            'type' => 'DISPOSAL', 'document_date' => $document?->document_date ?? today(),
+            'workflow_reference' => $data['pr_number'], 'company' => $data['buyer'],
+            'driver_name' => '', 'destination' => '', 'vehicle' => '', 'plate_number' => '',
+            'goods_description' => $data['goods_name'], 'items' => [['name' => $data['goods_name']]],
+            'notes' => DeliveryDocument::DISPOSAL_NOTES[$data['note']],
+            'form_details' => [
+                'disposal_request' => $data, 'sales_reference' => $data['pr_number'],
+                'disposal_date' => $data['destruction_date'] ?? null, 'sale_time' => $data['time'], 'location' => $data['place'],
+            ],
+        ];
+    }
+
     public function print(Request $request, DeliveryDocument $document)
     {
         $data = $request->validate(['template' => ['required', Rule::in(['smb', 'delivery', 'release'])]]);
@@ -159,6 +201,9 @@ class DocumentController extends Controller
         abort_unless($request->user()->canCreateDocuments(), 403);
         $submissionIntent = $request->validate(['submission_intent' => 'nullable|in:draft,submit'])['submission_intent'] ?? 'draft';
         $materialOnly = $request->user()->canPrepareMaterials();
+        if (! $materialOnly && $request->input('type') === 'DISPOSAL') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['type' => 'Disposal wajib diajukan Fisty/Procurement terlebih dahulu. Pilih pengajuan Disposal untuk melanjutkan SMB.']);
+        }
         $data = $this->validated($request, null, $materialOnly);
         $doc = DB::transaction(function () use ($data, $request, $submissionIntent, $workflow, $materialOnly) {
             $doc = DeliveryDocument::create([...$data, 'created_by' => $request->user()->id, 'material_prepared' => $materialOnly, 'status' => $materialOnly ? 'MATERIAL_DRAFT' : 'DRAFT']);
@@ -223,7 +268,11 @@ class DocumentController extends Controller
     {
         abort_unless($document->editableBy($request->user()), 403);
 
-        return view($document->status === 'MATERIAL_DRAFT' ? 'documents.material-form' : 'documents.form', compact('document'));
+        $view = $document->status === 'MATERIAL_DRAFT'
+            ? ($document->disposalRequest() ? 'documents.material-form' : 'documents.legacy-material-form')
+            : 'documents.form';
+
+        return view($view, compact('document'));
     }
 
     public function update(Request $request, DeliveryDocument $document, DocumentWorkflow $workflow)
@@ -237,12 +286,24 @@ class DocumentController extends Controller
             if ($doc->material_prepared && ! $materialOnly) {
                 $request->validate(['inspection_version' => 'required|string|size:64']);
                 abort_unless(hash_equals($doc->inspectionVersion(), $request->input('inspection_version')), 409, 'Data dokumen berubah. Muat ulang halaman.');
-                if ($request->has('items') && $request->input('items') != $doc->items) {
+                if ($source = $doc->disposalRequest()) {
+                    $items = $request->input('items');
+                    if (! is_array($items) || count($items) !== 1 || ! isset($items[0]) || ($items[0]['name'] ?? null) !== $source['goods_name']) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Nama barang harus sesuai dengan pengajuan Disposal. Barang tidak boleh diganti atau ditambah.']);
+                    }
+                    $request->merge(['company' => $source['buyer'], 'workflow_reference' => $source['pr_number'], 'notes' => $doc->disposalNote()]);
+                } elseif ($request->has('items') && $request->input('items') != $doc->items) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Material dokumen tidak boleh diubah oleh PPC.']);
                 }
-                $request->merge(['items' => $doc->items]);
+                if (! $doc->disposalRequest()) {
+                    $request->merge(['items' => $doc->items]);
+                }
             }
             $data = $this->validated($request, $doc, $materialOnly);
+            if (! $materialOnly && $doc->disposalRequest()) {
+                $sourceDetails = $doc->form_details;
+                $data['form_details'] = [...($data['form_details'] ?? []), ...array_intersect_key($sourceDetails, array_flip(['disposal_request', 'sales_reference', 'disposal_date', 'sale_time', 'location']))];
+            }
             abort_if($doc->type !== $data['type'], 422, 'Document type cannot be changed after a number is assigned.');
             $doc->update($data);
             if ($doc->material_prepared && ! $materialOnly) {

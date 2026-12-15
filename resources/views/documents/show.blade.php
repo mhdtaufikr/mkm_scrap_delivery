@@ -6,7 +6,11 @@
 <div class="mb-3 flex flex-wrap items-center gap-3"><span class="badge {{ $document->status === 'DRAFT' ? 'badge-draft' : ($document->status === 'COMPLETED' ? 'badge-completed' : '') }}">{{ $document->statusLabel() }}</span><span class="text-xs text-muted">Created by {{ $document->creator->name }} · {{ $document->created_at->format('d/m/Y H:i') }} WIB</span></div>
 @if($document->approval_snapshot)<p class="mb-3 text-xs text-muted">Workflow: {{ __($document->approval_snapshot['name']) }} · Version {{ $document->approval_snapshot['version'] }}</p>@endif<div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
 <div class="min-w-0 space-y-3">
+@if($document->disposalRequest() && in_array($document->status, ['MATERIAL_DRAFT', 'PPC_COMPLETION']))
+<section class="card p-3">@include('documents.disposal-request')</section>
+@else
 @include('documents.read-only-sheet')
+@endif
 @php($securityPhotos=$document->securityPhotos())
 @if($document->handover_path || $securityPhotos)<section class="card"><div class="card-header"><h2 class="text-sm font-bold">Lampiran dokumen</h2></div><div class="p-3">@if($document->handover_path)<a class="mb-3 inline-block text-sm font-semibold text-primary underline" href="{{ route('documents.evidence', $document) }}">Bukti serah terima</a>@endif @if($securityPhotos)<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">@foreach($securityPhotos as $index=>$path)<a href="{{ route('documents.security-photo', [$document, 'photo'=>$index]) }}" target="_blank" class="overflow-hidden rounded-md border border-border"><img src="{{ route('documents.security-photo', [$document, 'photo'=>$index]) }}" alt="Foto pemeriksaan Security {{ $index + 1 }}" class="h-28 w-full object-cover"><span class="block p-2 text-center text-[10px] font-bold">Foto Security {{ $index + 1 }}</span></a>@endforeach</div>@endif</div></section>@endif
 @if($document->type === 'DISPOSAL' && $document->status === 'DRAFT' && $document->ppc_code_hash)<section class="card border-primary"><div class="card-header"><h2 class="text-sm font-bold">Unique Number PPC Gate</h2><span class="badge">Menunggu Timbang 2</span></div><div class="p-4 text-center"><p class="select-all font-mono text-2xl font-bold tracking-widest text-primary">{{ $document->ppcCode() }}</p><p class="mt-2 text-xs text-muted">PPC dapat input melalui menu <strong>Input Timbang 2</strong> setelah login, atau gunakan unique number ini di PPC Gate. Approval Procurement belum dimulai.</p></div></section>@endif
@@ -19,7 +23,7 @@
 </ol></section></div>
 <section class="card no-print"><div class="card-header"><h2 class="text-sm font-bold">Actions</h2></div><div class="p-3">
 @if(in_array($document->status, ['MATERIAL_DRAFT', 'PPC_COMPLETION']))
-<div class="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-900">{{ $document->status === 'MATERIAL_DRAFT' ? 'Draf material belum dikirim ke PPC.' : 'Menunggu PPC melengkapi informasi driver, penerima, dan perjalanan. Seluruh material tetap dalam satu dokumen.' }}</div>
+<div class="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-900">{{ $document->status === 'MATERIAL_DRAFT' ? 'Draf material belum dikirim ke PPC.' : 'Menunggu PPC melengkapi SMB sesuai nama barang pada pengajuan Disposal.' }}</div>
 @elseif($document->type === 'DISPOSAL' && $document->status === 'DRAFT')
 <div class="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-900"><strong>Menunggu Timbang 2 oleh PPC.</strong><p class="mt-1">Approval belum dapat dimulai. PPC dapat memasukkan Timbang 2 (Truck Isi) lewat menu <strong>Input Timbang 2</strong> setelah login, atau melalui PPC Gate dengan unique number dokumen.</p></div>
 @elseif($document->actionableBy(auth()->user()))

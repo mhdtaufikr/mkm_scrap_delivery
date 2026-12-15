@@ -57,17 +57,18 @@ class DocumentFormTest extends TestCase
         $this->get(route('documents.print', [$d, 'template' => 'invalid']))->assertSessionHasErrors('template');
     }
 
-    public function test_disposal_uses_automatic_number_and_waits_for_ppc_gross_weight(): void
+    public function test_legacy_disposal_draft_keeps_weighing_and_prints(): void
     {
         $u = User::factory()->create(['role' => 'PPC']);
-        $this->actingAs($u)->post('/documents', [
-            'type' => 'DISPOSAL', 'document_date' => '2026-10-16',
-            'release_date' => '2026-10-17', 'release_time' => '09:30',
-            'driver_name' => 'Driver Disposal', 'company' => 'Disposal Buyer', 'destination' => 'Jakarta', 'vehicle' => 'Truck', 'plate_number' => 'B 1234 DP', 'workflow_reference' => 'WF-00123',
-            'items' => [['name' => 'Forklift battery', 'quantity' => 1, 'unit' => 'kg']],
-            'form_details' => ['net_weight' => 120],
-        ])->assertRedirect()->assertSessionHasNoErrors();
-        $d = DeliveryDocument::firstOrFail();
+        $this->actingAs($u);
+        $d = DeliveryDocument::create([
+            'type'=>'DISPOSAL', 'document_date'=>'2026-10-16', 'departure_at'=>'2026-10-17 09:30',
+            'number'=>'MKM/JKT/0001/X/2026', 'created_by'=>$u->id, 'status'=>'DRAFT', 'driver_name'=>'',
+            'company'=>'Disposal Buyer', 'destination'=>'Jakarta', 'vehicle'=>'Truck', 'plate_number'=>'B 1234 DP',
+            'workflow_reference'=>'WF-00123', 'goods_description'=>'Forklift battery',
+            'items'=>[['name'=>'Forklift battery', 'quantity'=>1, 'unit'=>'kg']], 'form_details'=>['net_weight'=>120],
+        ]);
+        $d->issuePpcCode();
         $this->assertSame('MKM/JKT/0001/X/2026', $d->number);
         $this->assertSame(120, $d->form_details['net_weight']);
         $this->assertArrayNotHasKey('gross_weight', $d->form_details);

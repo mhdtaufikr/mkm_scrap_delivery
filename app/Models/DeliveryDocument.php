@@ -28,6 +28,22 @@ class DeliveryDocument extends Model
         'COMPLETED' => 'Completed',
     ];
 
+    public const DISPOSAL_NOTES = [
+        'weigh' => 'SEBELUM KELUAR, BARANG HARUS DITIMBANG TERLEBIH DAHULU DI MKM-1',
+        'destroy_weigh' => 'SEBELUM KELUAR, "SECARA FUNGSIONAL PART HARUS DIRUSAK" DAN DITIMBANG TERLEBIH DAHULU DI MKM-1',
+        'count' => 'SEBELUM KELUAR, BARANG HARUS DI HITUNG QUANTITY-NYA',
+    ];
+
+    public function disposalRequest(): ?array
+    {
+        return $this->type === 'DISPOSAL' ? data_get($this->form_details, 'disposal_request') : null;
+    }
+
+    public function disposalNote(): ?string
+    {
+        return self::DISPOSAL_NOTES[$this->disposalRequest()['note'] ?? ''] ?? null;
+    }
+
     public static function normalizeSecurityCode(string $code): string
     {
         $code = preg_replace('/^\s*MKM[-\s]*SMB\s*:\s*/i', '', $code);
