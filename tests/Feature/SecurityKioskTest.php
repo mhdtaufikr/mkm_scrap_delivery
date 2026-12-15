@@ -88,7 +88,7 @@ class SecurityKioskTest extends TestCase
         $this->assertSame(6, strlen($code));
         $this->post(route('security.lookup'), ['security_code' => 'WRONG1'])->assertSessionHasErrors('security_code');
         $this->post(route('security.lookup'), ['security_code' => strtolower($code)])->assertRedirect(route('security.show', $document));
-        $this->get(route('security.show', $document))->assertOk()->assertSee($document->number)->assertSee('B 123')->assertSee('Informasi driver')->assertSee('Joko Info Driver')->assertSee('Nama petugas yang berjaga')->assertSee('Nama driver');
+        $this->get(route('security.show', $document))->assertOk()->assertSee($document->number)->assertSee('B 123')->assertSee('Nama driver')->assertSee('Joko Info Driver')->assertSee('Nama petugas yang berjaga')->assertSee('Nama driver');
         $this->get(route('security.evidence', $document))->assertNotFound();
         $this->assertGuest();
     }

@@ -40,7 +40,7 @@ class ApprovalConfiguration
                 if (! in_array($step->actor_mode, ['role', 'users', 'owner']) || ! in_array($step->action, ['next', 'approve', 'handover', 'release'])) {
                     $fail('Invalid assignment or action type.');
                 }
-                if (in_array($step->code, ['DRAFT', 'COMPLETED'])) {
+                if (in_array($step->code, ['DRAFT', 'MATERIAL_DRAFT', 'PPC_COMPLETION', 'COMPLETED'])) {
                     $fail('DRAFT and COMPLETED are reserved system codes.');
                 }
                 if ($step->actor_mode === 'role' && ! Role::where('code', $step->role_code)->where('is_active', true)->exists()) {
@@ -119,7 +119,7 @@ class ApprovalConfiguration
             $canSubmitWeighedDisposal = $doc->type === 'DISPOSAL'
                 && $doc->ppc_code_used_at !== null
                 && is_numeric(data_get($doc->form_details, 'gross_weight'))
-                && $user->hasPermission('documents.create');
+                && $user->canCompleteDocuments();
 
             return ($doc->editableBy($user) || $canSubmitWeighedDisposal) && $this->definition($doc) !== null;
         }
@@ -129,7 +129,7 @@ class ApprovalConfiguration
         }
 
         return match ($step['actor_mode']) {
-            'owner' => $doc->created_by === $user->id && $user->hasPermission('documents.create'),
+            'owner' => ($doc->ppc_completed_by ?: $doc->created_by) === $user->id && $user->canCompleteDocuments(),
             'users' => in_array($user->id, $step['user_ids'] ?? [], true),
             'role' => $user->role === $step['role_code'],
             default => false,
@@ -150,6 +150,6 @@ class ApprovalConfiguration
             return [];
         }
 
-        return [$step['action'] => __($step['action_label']), ...($step['delegate_to'] ? ['delegate' => 'Delegate & approve'] : []), ...($step['allow_return'] ? ['return' => 'Return to creator'] : [])];
+        return [$step['action'] => __($step['action_label']), ...($step['delegate_to'] ? ['delegate' => 'Delegate & approve'] : []), ...($step['allow_return'] ? ['return' => $doc->material_prepared ? 'Kembalikan ke PPC' : 'Return to creator'] : [])];
     }
 }

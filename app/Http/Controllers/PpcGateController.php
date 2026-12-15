@@ -15,7 +15,7 @@ class PpcGateController extends Controller
 {
     public function worklist(Request $request)
     {
-        abort_unless($request->user()->hasPermission('documents.create'), 403);
+        abort_unless($request->user()->canCompleteDocuments(), 403);
         $documents = DeliveryDocument::with('creator')
             ->where('type', 'DISPOSAL')
             ->where('status', 'DRAFT')
@@ -28,7 +28,7 @@ class PpcGateController extends Controller
 
     public function weighAuthenticated(Request $request, DeliveryDocument $document, DocumentWorkflow $workflow)
     {
-        abort_unless($request->user()->hasPermission('documents.create'), 403);
+        abort_unless($request->user()->canCompleteDocuments(), 403);
         abort_unless($document->type === 'DISPOSAL', 404);
         $data = $request->validate([
             'inspection_version' => 'required|string|size:64',
@@ -142,7 +142,7 @@ class PpcGateController extends Controller
 
             $details['gross_weight'] = $data['gross_weight'];
             $doc->update(['form_details' => $details, 'ppc_code_used_at' => now()]);
-            $workflow->transition($doc, $doc->creator()->firstOrFail(), 'submit', 'Timbang 2 (Truck Isi) diinput melalui PPC Gate.');
+            $workflow->transition($doc, User::findOrFail($doc->ppc_completed_by ?: $doc->created_by), 'submit', 'Timbang 2 (Truck Isi) diinput melalui PPC Gate.');
         });
 
         return redirect()->route('ppc.show', $document)->with('success', 'Timbang 2 (Truck Isi) tersimpan. Dokumen sudah dikirim ke Procurement untuk proses approval.');

@@ -56,7 +56,7 @@ class ApprovalMasterController extends Controller
     {
         $this->authorizeMaster($request);
         $data = $request->validate([
-            'code' => ['required', 'regex:/^[A-Z][A-Z0-9_]{1,49}$/', Rule::notIn(['DRAFT', 'COMPLETED'])],
+            'code' => ['required', 'regex:/^[A-Z][A-Z0-9_]{1,49}$/', Rule::notIn(['DRAFT', 'MATERIAL_DRAFT', 'PPC_COMPLETION', 'COMPLETED'])],
             'name' => 'required|string|max:150', 'position' => 'required|integer|min:1|max:30',
             'actor_mode' => 'required|in:role,users,owner',
             'role_code' => ['nullable', 'required_if:actor_mode,role', Rule::exists('roles', 'code')->where('is_active', true)],

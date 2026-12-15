@@ -19,6 +19,7 @@ class DeliveryDocument extends Model
     }
 
     public const STATUSES = [
+        'MATERIAL_DRAFT' => 'Draf material', 'PPC_COMPLETION' => 'Menunggu kelengkapan PPC',
         'DRAFT' => 'Draft', 'PROC_STAFF' => 'Procurement Staff Review',
         'PROC_DH' => 'Procurement DH Approval', 'HRD' => 'HRD Approval',
         'HANDOVER' => 'Signed Handover', 'SECURITY' => 'Security Inspection',
@@ -111,6 +112,11 @@ class DeliveryDocument extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function ppcCompleter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ppc_completed_by');
+    }
+
     public function events(): HasMany
     {
         return $this->hasMany(DocumentEvent::class)->orderBy('id');
@@ -152,7 +158,7 @@ class DeliveryDocument extends Model
             $assignees = match ($step['actor_mode'] ?? null) {
                 'users' => collect($step['user_ids'] ?? [])->map(fn ($id) => $users[$id] ?? null)->filter()->values()->all(),
                 'role' => [$roles[$step['role_code']] ?? ($step['role_code'] ?? 'Approver')],
-                'owner' => [$this->creator?->name ?? 'Pembuat dokumen'],
+                'owner' => [$this->ppcCompleter?->name ?? $this->creator?->name ?? 'Pembuat dokumen'],
                 default => [],
             };
 
@@ -168,6 +174,16 @@ class DeliveryDocument extends Model
 
         if (($current = collect($route)->search(fn ($step) => $step['state'] === 'current')) !== false && isset($route[$current + 1]) && $route[$current + 1]['state'] === 'upcoming') {
             $route[$current + 1]['state'] = 'next';
+        }
+
+        if ($this->material_prepared) {
+            $sent = $this->events->where('action', 'send_to_ppc')->last();
+            $completed = $this->events->first(fn ($event) => $event->from_status === 'PPC_COMPLETION' && $event->action === 'updated');
+            $route = [
+                ['code' => 'MATERIAL_DRAFT', 'name' => 'Input material', 'assignees' => [$this->creator?->name], 'event' => $sent, 'state' => $sent ? 'completed' : 'current', 'actor' => $sent?->user?->name],
+                ['code' => 'PPC_COMPLETION', 'name' => 'Kelengkapan SMB oleh PPC', 'assignees' => ['PPC'], 'event' => $completed, 'state' => $completed ? 'completed' : ($this->status === 'PPC_COMPLETION' ? 'current' : 'next'), 'actor' => $completed?->user?->name],
+                ...$route,
+            ];
         }
 
         return $route;
@@ -208,6 +224,11 @@ class DeliveryDocument extends Model
 
     public function editableBy(User $user): bool
     {
+        if ($this->material_prepared) {
+            return $this->status === 'MATERIAL_DRAFT'
+                ? $user->canPrepareMaterials() && $this->created_by === $user->id
+                : in_array($this->status, ['PPC_COMPLETION', 'DRAFT'], true) && $user->canCompleteDocuments();
+        }
         return $this->status === 'DRAFT' && $user->hasPermission('documents.create') && $this->created_by === $user->id;
     }
 
@@ -253,6 +274,17 @@ class DeliveryDocument extends Model
             $doc->pending_owner_only = $doc->status === 'DRAFT' || ($step['actor_mode'] ?? null) === 'owner';
             $doc->pending_role_code = ($step['actor_mode'] ?? null) === 'role' ? $step['role_code'] : null;
             $doc->pending_user_ids = ($step['actor_mode'] ?? null) === 'users' ? $step['user_ids'] : [];
+            if ($doc->material_prepared && ($step['actor_mode'] ?? null) === 'owner' && $doc->ppc_completed_by) {
+                $doc->pending_owner_only = false;
+                $doc->pending_user_ids = [$doc->ppc_completed_by];
+            }
+            if ($doc->status === 'MATERIAL_DRAFT') {
+                $doc->pending_owner_only = true;
+            }
+            if ($doc->material_prepared && in_array($doc->status, ['PPC_COMPLETION', 'DRAFT'], true)) {
+                $doc->pending_owner_only = false;
+                $doc->pending_role_code = 'PPC';
+            }
         });
     }
 }

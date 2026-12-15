@@ -85,6 +85,7 @@ document.querySelectorAll('[data-goods-form]').forEach((form) => {
     const rows = form.querySelector('[data-goods-rows]');
     const template = form.querySelector('[data-goods-template]');
     const add = form.querySelector('[data-add-goods]');
+    if (!rows || !template || !add) return;
     const pasteToggle = form.querySelector('[data-toggle-goods-paste]');
     const pastePanel = form.querySelector('[data-goods-paste-panel]');
     const pasteInput = form.querySelector('[data-goods-paste]');
@@ -195,6 +196,7 @@ document.querySelectorAll('[data-goods-form]').forEach((form) => {
 // Keep inactive type fields out of browser validation and submitted form data.
 document.querySelectorAll('[data-goods-form]').forEach((form) => {
     const type = form.querySelector('#type');
+    if (form.hasAttribute('data-material-form')) return;
     const syncType = () => {
         form.querySelectorAll('[data-type-panel]').forEach((panel) => {
             panel.hidden = !panel.dataset.typePanel.split(',').includes(type.value);

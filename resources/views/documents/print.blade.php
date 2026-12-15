@@ -17,7 +17,7 @@ $person = fn($event) => $event?->actual_actor_name ?: $event?->security_officer_
 $date = fn($value, $fallback) => \Illuminate\Support\Carbon::parse($value ?: $fallback)->translatedFormat('d M Y');
 $letterCity = data_get($details, 'letter_city') ?: (str_contains($document->number, '/JKT/') ? 'Jakarta' : $document->destination);
 $recipientHr = data_get($details, 'recipient_hr') ?: $person($hraApproval) ?: 'HR & GA Safety';
-$recipientPpc = data_get($details, 'recipient_ppc') ?: $document->creator?->name ?: 'PPC';
+$recipientPpc = data_get($details, 'recipient_ppc') ?: $document->ppcCompleter?->name ?: $document->creator?->name ?: 'PPC';
 $salesReference = data_get($details, 'sales_reference') ?: $document->workflow_reference ?: $document->number;
 $salesReferenceDate = $date(data_get($details, 'sales_reference_date'), $document->document_date);
 $originDepartment = data_get($details, 'origin_department') ?: data_get($details, 'department') ?: $document->creator?->department ?: $document->creator?->section ?: 'PPC';
@@ -28,7 +28,8 @@ $buyerContact = data_get($details, 'buyer_contact') ?: $document->driver_name ?:
 $saleLocation = data_get($details, 'location') ?: $document->destination;
 $displayTime = $document->departure_at?->format('H:i') ?: $releaseEvent?->created_at?->format('H:i');
 $printStatus = match($document->status) {
-    'DRAFT' => 'Draf',
+    'DRAFT', 'MATERIAL_DRAFT' => 'Draf',
+    'PPC_COMPLETION' => 'Menunggu kelengkapan PPC',
     'DRIVER_HANDOVER' => 'Menunggu pemeriksaan Security',
     'SECURITY' => 'Menunggu pemeriksaan Security',
     'COMPLETED' => 'Selesai',

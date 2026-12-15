@@ -101,6 +101,22 @@ class User extends Authenticatable
         return $this->access_status === 'approved' && $this->is_active && $this->roleRecord?->is_active && in_array($permission, $this->roleRecord->permissions ?? [], true);
     }
 
+    public function canPrepareMaterials(): bool
+    {
+        return $this->access_status === 'approved' && $this->is_active && $this->roleRecord?->is_active
+            && in_array($this->role, ['SALES', 'PROC_STAFF', 'PROC_DH', 'PROC_SH', 'SALES_SH', 'SALES_DH'], true);
+    }
+
+    public function canCompleteDocuments(): bool
+    {
+        return $this->hasPermission('documents.create') && ! $this->canPrepareMaterials();
+    }
+
+    public function canCreateDocuments(): bool
+    {
+        return $this->canPrepareMaterials() || $this->canCompleteDocuments();
+    }
+
     public function routeNotificationForMail(): string
     {
         $trialRecipient = config('workflow.trial_recipient');

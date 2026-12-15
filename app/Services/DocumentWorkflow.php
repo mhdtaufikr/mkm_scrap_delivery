@@ -43,6 +43,13 @@ class DocumentWorkflow
                     throw ValidationException::withMessages(['action' => 'Disposal must be weighed through PPC Gate before approval.']);
                 }
             }
+            if ($action === 'submit' && $doc->material_prepared) {
+                foreach (['company', 'destination', 'vehicle', 'plate_number', 'driver_name', 'receiver_name'] as $field) {
+                    if (! trim((string) $doc->$field)) {
+                        throw ValidationException::withMessages(['action' => 'Lengkapi informasi perjalanan, driver, dan penerima melalui Ubah draf sebelum mengirim dokumen.']);
+                    }
+                }
+            }
             if ($action === 'handover' && empty($handover['handover_path'])) {
                 throw ValidationException::withMessages(['evidence' => 'Signed handover evidence is required.']);
             }
@@ -77,7 +84,9 @@ class DocumentWorkflow
                 $doc->seal_actual_name = $context['security_officer_name'] ?? $context['actual_actor_name'] ?? null;
                 $doc->sealed_at = now();
                 $doc->driver_name = trim((string) ($context['driver_name'] ?? $doc->driver_name));
-                $doc->receiver_name = $doc->driver_name;
+                if (! $doc->material_prepared) {
+                    $doc->receiver_name = $doc->driver_name;
+                }
                 $doc->driver_token_hash = null;
                 $doc->driver_token_encrypted = null;
             }
@@ -90,7 +99,10 @@ class DocumentWorkflow
             $target = $definition['steps'][$next] ?? null;
             $message = $actor->name.' · '.$actions[$action].' · '.$doc->statusLabel();
             $approvalRoles = ($target['actor_mode'] ?? '') === 'role' ? [$target['role_code']] : [];
-            $approvalIds = ($target['actor_mode'] ?? '') === 'users' ? ($target['user_ids'] ?? []) : (($target['actor_mode'] ?? '') === 'owner' ? [$doc->created_by] : []);
+            if ($next === 'DRAFT' && $doc->material_prepared) {
+                $approvalRoles = ['PPC'];
+            }
+            $approvalIds = ($target['actor_mode'] ?? '') === 'users' ? ($target['user_ids'] ?? []) : (($target['actor_mode'] ?? '') === 'owner' ? [$doc->ppc_completed_by ?: $doc->created_by] : []);
             $approvers = User::where('access_status', 'approved')->where('is_active', true)->whereHas('roleRecord', fn ($q) => $q->where('is_active', true))->where(fn ($q) => $q->whereIn('role', $approvalRoles)->orWhereIn('id', $approvalIds))->whereKeyNot($actor->id)->get();
             if ($next !== 'DRIVER_HANDOVER') {
                 app(DocumentNotifications::class)->send($approvers, $doc, $message, $notes);

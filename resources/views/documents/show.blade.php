@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $document->number)
 @section('content')
-<div class="page-heading"><div><h1 class="text-xl font-bold">{{ $document->number }}</h1><p class="help">Surat Muat Barang · {{ $document->type === 'SCRAP' ? 'Scrap' : 'Disposal' }}</p></div><div class="no-print flex flex-wrap gap-2"><a href="{{ route('documents.index') }}" class="btn btn-secondary">Kembali</a>@if($document->editableBy(auth()->user()))<a href="{{ route('documents.edit', $document) }}" class="btn">Ubah draf</a>@endif
+<div class="page-heading"><div><h1 class="text-xl font-bold">{{ $document->number }}</h1><p class="help">Surat Muat Barang · {{ $document->type === 'SCRAP' ? 'Scrap' : 'Disposal' }}</p></div><div class="no-print flex flex-wrap gap-2"><a href="{{ route('documents.index') }}" class="btn btn-secondary">Kembali</a>@if($document->editableBy(auth()->user()))<a href="{{ route('documents.edit', $document) }}" class="btn">{{ $document->status === 'PPC_COMPLETION' ? 'Lengkapi SMB' : 'Ubah draf' }}</a>@endif
 @foreach(['smb'=>'SMB','delivery'=>'Surat Jalan','release'=>'Surat Pengeluaran Barang'] as $key=>$label)<a class="btn btn-secondary" href="{{ route('documents.print',[$document,'template'=>$key]) }}">{{ $label }}</a>@endforeach</div></div>
 <div class="mb-3 flex flex-wrap items-center gap-3"><span class="badge {{ $document->status === 'DRAFT' ? 'badge-draft' : ($document->status === 'COMPLETED' ? 'badge-completed' : '') }}">{{ $document->statusLabel() }}</span><span class="text-xs text-muted">Created by {{ $document->creator->name }} · {{ $document->created_at->format('d/m/Y H:i') }} WIB</span></div>
 @if($document->approval_snapshot)<p class="mb-3 text-xs text-muted">Workflow: {{ __($document->approval_snapshot['name']) }} · Version {{ $document->approval_snapshot['version'] }}</p>@endif<div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -18,7 +18,9 @@
 @endforeach
 </ol></section></div>
 <section class="card no-print"><div class="card-header"><h2 class="text-sm font-bold">Actions</h2></div><div class="p-3">
-@if($document->type === 'DISPOSAL' && $document->status === 'DRAFT')
+@if(in_array($document->status, ['MATERIAL_DRAFT', 'PPC_COMPLETION']))
+<div class="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-900">{{ $document->status === 'MATERIAL_DRAFT' ? 'Draf material belum dikirim ke PPC.' : 'Menunggu PPC melengkapi informasi driver, penerima, dan perjalanan. Seluruh material tetap dalam satu dokumen.' }}</div>
+@elseif($document->type === 'DISPOSAL' && $document->status === 'DRAFT')
 <div class="rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-900"><strong>Menunggu Timbang 2 oleh PPC.</strong><p class="mt-1">Approval belum dapat dimulai. PPC dapat memasukkan Timbang 2 (Truck Isi) lewat menu <strong>Input Timbang 2</strong> setelah login, atau melalui PPC Gate dengan unique number dokumen.</p></div>
 @elseif($document->actionableBy(auth()->user()))
 <form action="{{ route('documents.transition', $document) }}" method="POST" enctype="multipart/form-data" class="space-y-3" data-submit-once>@csrf

@@ -5,7 +5,8 @@ $links = [
  ['documents.index', 'Goods Release', 'file', []],
  ['documents.index', 'My Tasks', 'clock', ['queue' => 1]],
 ];
-if($user->hasPermission('documents.create')) $links[] = ['ppc.worklist', 'Input Timbang 2', 'scale', []];
+if($user->canCompleteDocuments()) $links[] = ['ppc.worklist', 'Input Timbang 2', 'scale', []];
+if($user->canCompleteDocuments()) $links[] = ['documents.index', 'Lengkapi SMB', 'file', ['status' => 'PPC_COMPLETION']];
 $administration = [];
 if($user->hasPermission('users.manage')) {
  $administration[] = ['access-requests.index', 'Access requests'];

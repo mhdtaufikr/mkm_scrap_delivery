@@ -10,6 +10,7 @@
             'Departemen / shop' => data_get($document->form_details, 'department'),
             'Tanggal / jam keberangkatan' => $document->departure_at?->format('d/m/Y H:i').' WIB',
             'Nama driver' => $document->driver_name ?: data_get($document->form_details, 'loader_name'),
+            'Nama penerima' => $document->receiver_name,
             'Dibuat oleh' => $document->creator?->name,
         ] as $label => $value)
         <div class="paper-input-line"><label>{{ $label }}</label><span class="min-h-7 flex-1 border-b border-slate-400 px-2 py-1 text-xs font-semibold">{{ trim($value ?? '') && trim($value ?? '') !== 'WIB' ? $value : '—' }}</span></div>
