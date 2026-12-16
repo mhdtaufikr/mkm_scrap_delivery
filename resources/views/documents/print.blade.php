@@ -11,7 +11,7 @@
 @php
 $details = $document->form_details ?? [];
 $disposalRequest = $document->disposalRequest();
-$items = $document->items ?: [['name'=>$document->goods_description,'quantity'=>'','unit'=>'']];
+$items = $document->materialItems() ?: [['name'=>$document->goods_description,'quantity'=>'','unit'=>'']];
 $line = fn($key) => data_get($details,$key) ?: '................................';
 $approval = fn($role) => $document->printedApproval($role);
 $procApproval = $approval('PROC_DH');

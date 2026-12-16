@@ -30,8 +30,9 @@
 @if($lockedMaterials)
 @if($disposalRequest)
 @include('documents.disposal-request')
-<div class="mt-3 overflow-x-auto"><table class="paper-table paper-items-editor"><thead><tr><th>No.</th><th>Kode</th><th>Nama barang dari pengajuan</th><th>Jumlah *</th><th>Satuan *</th><th>Palet</th><th>Pos</th><th>Keterangan</th></tr></thead><tbody>
-@foreach($document->items as $index => $originalItem)
+<p class="help mt-3 mb-2">{{ count($document->materialItems()) }} item dari pengajuan. Lengkapi jumlah dan satuan pada setiap baris.</p>
+<div class="overflow-x-auto"><table class="paper-table paper-items-editor table-fixed"><colgroup><col class="w-[4%]"><col class="w-[12%]"><col class="w-[29%]"><col class="w-[10%]"><col class="w-[10%]"><col class="w-[9%]"><col class="w-[9%]"><col class="w-[17%]"></colgroup><thead><tr><th>No.</th><th>Kode</th><th>Nama barang dari pengajuan</th><th>Jumlah *</th><th>Satuan *</th><th>Palet</th><th>Pos</th><th>Keterangan</th></tr></thead><tbody>
+@foreach($document->materialItems() as $index => $originalItem)
 @php($item = [...$originalItem, ...(array) old('items.'.$index, []), 'name'=>$originalItem['name']])
 @include('documents.item-row', ['index'=>$index, 'item'=>$item, 'lockName'=>true])
 @endforeach

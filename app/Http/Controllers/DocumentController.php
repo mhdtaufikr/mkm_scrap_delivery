@@ -166,7 +166,10 @@ class DocumentController extends Controller
         $data = $request->validate([
             'type' => ['required', Rule::in(['DISPOSAL'])],
             'pr_number' => 'required|string|max:100',
-            'goods_name' => 'required|string|max:5000',
+            'goods_name' => 'required_without:items|nullable|string|max:5000',
+            'items' => 'sometimes|required|array|min:1|max:50',
+            'items.*' => 'array:name',
+            'items.*.name' => 'required|string|max:5000',
             'destruction_date' => 'nullable|date_format:Y-m-d',
             'time' => 'required|string|max:100',
             'buyer' => 'required|string|max:200',
@@ -174,12 +177,20 @@ class DocumentController extends Controller
             'note' => ['required', Rule::in(array_keys(DeliveryDocument::DISPOSAL_NOTES))],
         ]);
         unset($data['type']);
+        $items = array_values($data['items'] ?? \App\Services\DisposalItems::fromRequest($data));
+        if (isset($data['items'])) {
+            $data['goods_name'] = implode("\n", array_map(fn ($item, $index) => ($index + 1).'. '.$item['name'], $items, array_keys($items)));
+            $data['items'] = $items;
+        }
+        if (count($items) > 50 || strlen($data['goods_name']) > 20000) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Maksimal 50 barang dan total 20.000 karakter.']);
+        }
 
         return [
             'type' => 'DISPOSAL', 'document_date' => $document?->document_date ?? today(),
             'workflow_reference' => $data['pr_number'], 'company' => $data['buyer'],
             'driver_name' => '', 'destination' => '', 'vehicle' => '', 'plate_number' => '',
-            'goods_description' => $data['goods_name'], 'items' => [['name' => $data['goods_name']]],
+            'goods_description' => $data['goods_name'], 'items' => $items,
             'notes' => DeliveryDocument::DISPOSAL_NOTES[$data['note']],
             'form_details' => [
                 'disposal_request' => $data, 'sales_reference' => $data['pr_number'],
@@ -288,7 +299,8 @@ class DocumentController extends Controller
                 abort_unless(hash_equals($doc->inspectionVersion(), $request->input('inspection_version')), 409, 'Data dokumen berubah. Muat ulang halaman.');
                 if ($source = $doc->disposalRequest()) {
                     $items = $request->input('items');
-                    if (! is_array($items) || count($items) !== 1 || ! isset($items[0]) || ($items[0]['name'] ?? null) !== $source['goods_name']) {
+                    $expected = array_column($doc->materialItems(), 'name');
+                    if (! is_array($items) || array_keys($items) !== array_keys($expected) || array_column($items, 'name') !== $expected) {
                         throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Nama barang harus sesuai dengan pengajuan Disposal. Barang tidak boleh diganti atau ditambah.']);
                     }
                     $request->merge(['company' => $source['buyer'], 'workflow_reference' => $source['pr_number'], 'notes' => $doc->disposalNote()]);

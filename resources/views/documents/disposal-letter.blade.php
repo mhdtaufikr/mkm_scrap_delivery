@@ -24,8 +24,17 @@
         </div>
         <p class="disposal-letter-intro">Maka dengan ini kami beritahukan rencana penjualan yang akan kami laksanakan sebagai berikut:</p>
         <div class="disposal-letter-fields">
-            <div class="disposal-letter-row"><label for="goods_name">Nama Barang{{ $editable ? ' *' : '' }}</label><span>:</span><div>
-                @if($editable)<textarea id="goods_name" name="goods_name" rows="4" maxlength="5000" required>{{ $value('goods_name') }}</textarea>@else<div class="disposal-letter-value disposal-letter-goods">{{ $value('goods_name') }}</div>@endif
+            <div class="disposal-letter-row"><span>Nama Barang{{ $editable ? ' *' : '' }}</span><span>:</span><div>
+                @if($editable)
+                    <table class="w-full" aria-label="Barang pengajuan Disposal"><tbody data-goods-rows>
+                    @foreach(old('items', $document->exists ? $document->materialItems() : [['name'=>'']]) as $index => $item)
+                        @include('documents.disposal-item-row', ['index'=>$index, 'item'=>$item])
+                    @endforeach
+                    </tbody></table>
+                    <template data-goods-template>@include('documents.disposal-item-row', ['index'=>'__INDEX__', 'item'=>[]])</template>
+                    <button type="button" class="btn btn-secondary mt-1" data-add-goods>Tambah barang</button>
+                    <p class="help">Satu barang per baris, maksimal 50 barang. Jumlah dan satuan dilengkapi PPC.</p>
+                @else<div class="disposal-letter-value disposal-letter-goods">{{ $value('goods_name') }}</div>@endif
             </div></div>
             <div class="disposal-letter-row"><label for="destruction_date">Tanggal Penghancuran</label><span>:</span><div>
                 @if($editable)<input type="date" id="destruction_date" name="destruction_date" value="{{ $value('destruction_date') }}">@else<div class="disposal-letter-value">{{ $value('destruction_date') ? \Illuminate\Support\Carbon::parse($value('destruction_date'))->format('d M Y') : '—' }}</div>@endif

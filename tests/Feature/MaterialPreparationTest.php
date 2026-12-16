@@ -47,6 +47,50 @@ class MaterialPreparationTest extends TestCase
             'submission_intent' => 'submit'];
     }
 
+    public function test_disposal_items_remain_separate_through_ppc_completion_and_printing(): void
+    {
+        $fisty = User::where('username', 'mkm02119')->firstOrFail();
+        $ppc = User::where('username', 'mkm01868')->firstOrFail();
+        $data = $this->materials();
+        unset($data['goods_name']);
+        $data['items'] = [['name'=>'MC830280FMTM YOKE (SOZAI)'], ['name'=>'MB293012FJBI YOKE (SOZAI)']];
+        $this->loginAs($fisty)->get(route('documents.create'))->assertOk()->assertSee('Tambah barang')->assertSee('items[0][name]', false);
+        $this->post(route('documents.store'), $data)->assertSessionHasNoErrors();
+        $doc = DeliveryDocument::latest('id')->firstOrFail();
+        $this->assertSame($data['items'], $doc->items);
+        $this->assertSame($data['items'], $doc->disposalRequest()['items']);
+        $this->loginAs($ppc)->get(route('documents.edit', $doc))->assertOk()->assertSee('items[1][name]', false);
+        $completion = $this->completion($doc);
+        $completion['items'] = array_map(fn ($item) => [...$item, 'quantity'=>2, 'unit'=>'pcs'], $data['items']);
+        $changed = $completion;
+        $changed['items'][1]['name'] = 'Barang pengganti';
+        $this->put(route('documents.update', $doc), $changed)->assertSessionHasErrors('items');
+        $this->put(route('documents.update', $doc), $completion)->assertSessionHasNoErrors();
+        $this->assertCount(2, $doc->fresh()->items);
+        $this->get(route('documents.print', [$doc, 'template'=>'smb']))->assertOk()->assertSee('MB293012FJBI YOKE (SOZAI)');
+    }
+
+    public function test_legacy_numbered_disposal_splits_without_mutating_source_or_distributing_saved_quantities(): void
+    {
+        $fisty = User::where('username', 'mkm02119')->firstOrFail();
+        $ppc = User::where('username', 'mkm01868')->firstOrFail();
+        $data = $this->materials();
+        $data['goods_name'] = "DISPOSAL ASSET SEPT'26\n1.MC830280FMTM YOKE (SOZAI) 2.MB293012FJBI YOKE (SOZAI)\n2.ME527667C FLANGE,T/M COMPANION (SOZAI)\n37.2504A009A BUSHING\n38.ASSY LINE PART";
+        $this->loginAs($fisty)->post(route('documents.store'), $data)->assertSessionHasNoErrors();
+        $doc = DeliveryDocument::latest('id')->firstOrFail();
+        // Reproduce the previous storage format with one combined item.
+        $doc->update(['items'=>[['name'=>$data['goods_name'], 'quantity'=>'', 'unit'=>null]]]);
+        $this->assertCount(5, $doc->materialItems());
+        $this->assertSame('ME527667C FLANGE,T/M COMPANION (SOZAI)', $doc->materialItems()[2]['name']);
+        $this->assertSame($data['goods_name'], $doc->disposalRequest()['goods_name']);
+        $this->assertSame('2504A009A BUSHING', $doc->materialItems()[3]['name']);
+        $this->loginAs($ppc)->get(route('documents.edit', $doc))->assertOk()->assertSee('items[4][name]', false)->assertSee('5 item dari pengajuan.');
+        $this->get(route('documents.print', [$doc, 'template'=>'smb']))->assertOk()->assertSee('ME527667C FLANGE,T/M COMPANION (SOZAI)')->assertDontSee("DISPOSAL ASSET SEPT'26");
+        $doc->update(['items'=>[['name'=>$data['goods_name'], 'quantity'=>7, 'unit'=>'pcs']]]);
+        $this->assertCount(1, $doc->materialItems());
+        $this->assertSame([['name'=>"OP No: CS-215\nMc Name: Finish grinding Machine"]], \App\Services\DisposalItems::fromRequest(['goods_name'=>"OP No: CS-215\nMc Name: Finish grinding Machine"]));
+    }
+
     public function test_fisty_prepares_one_document_and_ppc_completes_it_through_existing_approval_and_security(): void
     {
         $fisty = User::where('username', 'mkm02119')->firstOrFail();

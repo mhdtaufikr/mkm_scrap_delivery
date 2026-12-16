@@ -44,6 +44,19 @@ class DeliveryDocument extends Model
         return self::DISPOSAL_NOTES[$this->disposalRequest()['note'] ?? ''] ?? null;
     }
 
+    public function materialItems(): array
+    {
+        $items = $this->items ?? [];
+        if ($source = $this->disposalRequest()) {
+            $hasSavedDetails = count($items) === 1 && array_filter($items[0], fn ($value, $key) => $key !== 'name' && $value !== null && $value !== '', ARRAY_FILTER_USE_BOTH);
+            if (count($items) === 1 && ! $hasSavedDetails && ($items[0]['name'] ?? null) === $source['goods_name']) {
+                return \App\Services\DisposalItems::fromRequest($source);
+            }
+        }
+
+        return $items;
+    }
+
     public static function normalizeSecurityCode(string $code): string
     {
         $code = preg_replace('/^\s*MKM[-\s]*SMB\s*:\s*/i', '', $code);
