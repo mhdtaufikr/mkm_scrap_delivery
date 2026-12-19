@@ -38,9 +38,6 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $this->admin($request);
-        if ($user->access_status !== 'approved') {
-            return back()->with('error', 'User ini belum approved. Selesaikan dulu di menu Access requests.');
-        }
         foreach (['sso_tenant_id', 'sso_object_id'] as $key) {
             if (is_string($request->input($key))) {
                 $request->merge([$key => strtolower(trim($request->input($key)))]);
