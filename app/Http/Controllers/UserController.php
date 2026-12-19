@@ -38,7 +38,9 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $this->admin($request);
-        abort_unless($user->access_status === 'approved', 422, 'Review this account through Access requests first.');
+        if ($user->access_status !== 'approved') {
+            return back()->with('error', 'User ini belum approved. Selesaikan dulu di menu Access requests.');
+        }
         foreach (['sso_tenant_id', 'sso_object_id'] as $key) {
             if (is_string($request->input($key))) {
                 $request->merge([$key => strtolower(trim($request->input($key)))]);
@@ -58,10 +60,14 @@ class UserController extends Controller
         if (array_key_exists('local_login_enabled', $data)) {
             $data['local_login_enabled'] = (bool) $data['local_login_enabled'];
         }
-        abort_if($user->is($request->user()) && ($data['role'] !== $user->role || ! $data['is_active'] || (array_key_exists('local_login_enabled', $data) && ! $data['local_login_enabled'])), 422, 'You cannot disable your own role or login access.');
+        if ($user->is($request->user()) && ($data['role'] !== $user->role || ! $data['is_active'] || (array_key_exists('local_login_enabled', $data) && ! $data['local_login_enabled']))) {
+            return back()->with('error', 'Role atau metode login akun sendiri tidak bisa dinonaktifkan dari sini.');
+        }
         $tenant = array_key_exists('sso_tenant_id', $data) ? $data['sso_tenant_id'] : $user->sso_tenant_id;
         $object = array_key_exists('sso_object_id', $data) ? $data['sso_object_id'] : $user->sso_object_id;
-        abort_if(! ($data['local_login_enabled'] ?? $user->local_login_enabled) && (! $tenant || ! $object), 422, 'SSO-only access requires a Tenant ID and Object ID.');
+        if (! ($data['local_login_enabled'] ?? $user->local_login_enabled) && (! $tenant || ! $object)) {
+            return back()->with('error', 'Mode SSO-only memerlukan Tenant ID dan Object ID. Lengkapi kedua ID atau pilih Local login + linked SSO.');
+        }
         DB::transaction(function () use ($user, $data) {
             $user = User::lockForUpdate()->findOrFail($user->id);
             if (array_key_exists('section', $data) && $data['section'] !== $user->section) {
